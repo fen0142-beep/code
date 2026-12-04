@@ -1,4 +1,7 @@
+import { useState } from 'react'
 import { recordExportTime } from '../lib/supabase'
+import ApprovalToolbar from './approval/ApprovalToolbar'
+import ApprovalBadge from './approval/ApprovalBadge'
 import {
   formatFieldValue, getDisplayName,
   timePeriodLabel, formatSessionTabLabel,
@@ -15,12 +18,29 @@ import {
   isFieldApplicableToSession,
 } from '../lib/registrationHelpers'
 
-export default function EventRegistrationsTab({ event, setEvent, id, sessions, sessionTab, setSessionTab, registrations, sessionFilteredRegistrations, lastExported, totalChangeSince, newRegIds, modifiedRegIds, cancelledChangesSince, sessionFields, showSessionStatsDetail, setShowSessionStatsDetail, fields, listSearch, setListSearch, searchedRegistrations, sortedRegistrations, isAdmin, hasGuests, selectedGuestIds, allGuestsSelected, toggleSelectAllGuests, toggleGuestSelect, showCheckin, setShowCheckin, showRegTime, setShowRegTime, showDormRoom, setShowDormRoom, pinnedFieldKeys, isVolunteerField, isUpField, isDownField, hiddenFieldKeys, toggleFieldGroup, toggleFieldKey, sortKey, sortDir, handleSort, setBatchPrintOpen, setStudentModal, setGuestModal, changes, setDiffModal, effectiveCheckinAt, handleUncheckIn, setEditingReg, handleDeleteRegistration, showCancelled, setShowCancelled, cancelledChanges, setQrModal }) {
+export default function EventRegistrationsTab({ event, setEvent, id, sessions, sessionTab, setSessionTab, registrations, sessionFilteredRegistrations, lastExported, totalChangeSince, newRegIds, modifiedRegIds, cancelledChangesSince, sessionFields, showSessionStatsDetail, setShowSessionStatsDetail, fields, listSearch, setListSearch, searchedRegistrations, sortedRegistrations, isAdmin, hasGuests, selectedGuestIds, allGuestsSelected, toggleSelectAllGuests, toggleGuestSelect, showCheckin, setShowCheckin, showRegTime, setShowRegTime, showDormRoom, setShowDormRoom, pinnedFieldKeys, isVolunteerField, isUpField, isDownField, hiddenFieldKeys, toggleFieldGroup, toggleFieldKey, sortKey, sortDir, handleSort, setBatchPrintOpen, setStudentModal, setGuestModal, changes, setDiffModal, effectiveCheckinAt, handleUncheckIn, setEditingReg, handleDeleteRegistration, showCancelled, setShowCancelled, cancelledChanges, setQrModal, onApprovalApplied }) {
+  // 山上審核：只有活動開啟 needs_mountain_approval 才出現；篩選所有人可用，勾選／批次操作僅管理員
+  const approvalOn = !!event?.needs_mountain_approval
+  const [approvalFilter, setApprovalFilter] = useState('all')
+  const [approvalSelected, setApprovalSelected] = useState(new Set())
+  const visibleRegs = approvalOn && approvalFilter !== 'all'
+    ? sortedRegistrations.filter(r => (r.approval_status || 'registered') === approvalFilter)
+    : sortedRegistrations
   return (
 <div>
       {/* 多場次：場次切換 tabs */}
       {event?.multi_session && sessions.length > 0 && (
         <div className="flex gap-1.5 mb-4 flex-wrap items-center border-b border-gray-100 pb-3">
+          <button
+            onClick={() => setSessionTab('all')}
+            className={`text-xs px-3 py-1.5 rounded-full font-medium border transition-colors ${
+              sessionTab === 'all'
+                ? 'bg-amber-100 text-amber-800 border-amber-300'
+                : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'
+            }`}
+          >
+            全部（{registrations.length}）
+          </button>
           {sessions.map(s => {
             const cnt = registrations.filter(r =>
               r.answers?.sessions?.some(ss => ss.session_id === s.session_id)
@@ -694,7 +714,7 @@ export default function EventRegistrationsTab({ event, setEvent, id, sessions, s
             {(!event?.multi_session || sessionTab === 'all') && registrations.length > 0 && (
               <button
                 onClick={async () => {
-                  exportCSV(registrations, fields, event)
+                  exportCSV(registrations, fields, event, sessions)
                   await recordExportTime(id)
                   const now = new Date().toISOString()
                   setEvent(ev => ({ ...ev, last_exported_at: now }))
@@ -707,6 +727,15 @@ export default function EventRegistrationsTab({ event, setEvent, id, sessions, s
           </div>
         )}
       </div>
+
+      {approvalOn && registrations.length > 0 && (
+        <ApprovalToolbar
+          event={event} registrations={registrations} fields={fields} visibleRegs={visibleRegs}
+          filter={approvalFilter} setFilter={setApprovalFilter}
+          selectedIds={approvalSelected} setSelectedIds={setApprovalSelected}
+          isAdmin={isAdmin} onApplied={updates => onApprovalApplied?.(updates)}
+        />
+      )}
 
       {registrations.length === 0 ? (
         <p className="text-gray-400 text-sm text-center py-12">尚無報名紀錄</p>
@@ -749,7 +778,7 @@ export default function EventRegistrationsTab({ event, setEvent, id, sessions, s
                 ))}
                 {/* 多場次：全部視圖 → 場次欄；場次視圖 → 午齋/停車 */}
                 {event?.multi_session && sessionTab === 'all' && (
-                  <th className="px-3 py-2 text-left font-medium text-gray-600 whitespace-nowrap">參加場次</th>
+                  <th className="px-3 py-2 text-left font-medium text-gray-600 whitespace-nowrap">報名場次</th>
                 )}
                 {event?.multi_session && sessionTab !== 'all' && (() => {
                   const curS = sessions.find(s => s.session_id === sessionTab)
@@ -766,11 +795,12 @@ export default function EventRegistrationsTab({ event, setEvent, id, sessions, s
                 {showCheckin && <SortTh label="報到" colKey="checked_in_at" current={sortKey} dir={sortDir} onSort={handleSort} />}
                 {showRegTime && <SortTh label="更新時間" colKey="updated_at" current={sortKey} dir={sortDir} onSort={handleSort} />}
                 {showDormRoom && event?.has_dormitory && <th className="px-3 py-2 text-left font-medium text-gray-600 whitespace-nowrap">寮號</th>}
+                {approvalOn && <th className="px-3 py-2 text-left font-medium text-gray-600 whitespace-nowrap">審核狀態</th>}
                 <th className="sticky right-0 z-20 bg-gray-50 px-3 py-2 shadow-[-2px_0_4px_-1px_rgba(0,0,0,0.08)]" />
               </tr>
             </thead>
             <tbody>
-              {sortedRegistrations.map(r => {
+              {visibleRegs.map(r => {
                 const isGuest = !r.student_id
                 const isSelected = isGuest && selectedGuestIds.has(r.registration_id)
                 return (
@@ -873,6 +903,19 @@ export default function EventRegistrationsTab({ event, setEvent, id, sessions, s
                       </>
                     })()}
                     {showCheckin && (() => {
+                      // 多場次「全部」視圖：不顯示整體時間，改顯示「已報到 X/Y 場」（逐場統計，與匯出一致）
+                      if (event?.multi_session && sessionTab === 'all') {
+                        const regIds = (Array.isArray(r.answers?.sessions) ? r.answers.sessions : []).map(x => x.session_id)
+                        const doneIds = new Set((r.session_checkins ?? []).map(c => c.session_id))
+                        const done = regIds.filter(sid => doneIds.has(sid)).length
+                        return (
+                          <td className="px-3 py-1.5">
+                            <span className={`${done > 0 ? 'text-green-600' : 'text-gray-300'} text-xs font-medium whitespace-nowrap`}>
+                              {done > 0 ? `✓ 已報到 ${done}/${regIds.length} 場` : '—'}
+                            </span>
+                          </td>
+                        )
+                      }
                       const chk = effectiveCheckinAt(r)
                       return (
                         <td className="px-3 py-1.5">
@@ -898,10 +941,29 @@ export default function EventRegistrationsTab({ event, setEvent, id, sessions, s
                         {r.dormitory_room || <span className="text-gray-300 text-xs">—</span>}
                       </td>
                     )}
+                    {approvalOn && (
+                      <td className="px-3 py-1.5 whitespace-nowrap">
+                        <span className="flex items-center gap-1.5">
+                          {isAdmin && (
+                            <input
+                              type="checkbox"
+                              checked={approvalSelected.has(r.registration_id)}
+                              onChange={() => setApprovalSelected(prev => {
+                                const next = new Set(prev)
+                                next.has(r.registration_id) ? next.delete(r.registration_id) : next.add(r.registration_id)
+                                return next
+                              })}
+                              className="accent-indigo-600 cursor-pointer w-4 h-4"
+                            />
+                          )}
+                          <ApprovalBadge status={r.approval_status} />
+                        </span>
+                      </td>
+                    )}
                     <td className={`px-3 py-1.5 text-right sticky right-0 z-[1] shadow-[-2px_0_4px_-1px_rgba(0,0,0,0.06)] ${isSelected ? 'bg-blue-50' : 'bg-white'}`}>
                       {isAdmin && (
                         <div className="flex gap-2 justify-end">
-                          {effectiveCheckinAt(r) && (
+                          {effectiveCheckinAt(r) && !(event?.multi_session && sessionTab === 'all') && (
                             <button
                               onClick={() => handleUncheckIn(r.registration_id, getDisplayName(r))}
                               className="text-xs text-orange-500 hover:text-orange-700 border border-orange-200 hover:border-orange-400 px-2 py-1 rounded transition-colors"

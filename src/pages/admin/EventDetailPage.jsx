@@ -56,6 +56,7 @@ import {
 } from '../../lib/eventDetailHelpers'
 import ImagePositionEditor from '../../components/ImagePositionEditor'
 import EventInfoTab from '../../components/EventInfoTab'
+import { isoToTaipeiInput, taipeiInputToIso, isTaipeiInputPast } from '../../lib/autoLockTime'
 import EventRegistrationsTab from '../../components/EventRegistrationsTab'
 import MountainDataTab from '../../components/MountainDataTab'
 
@@ -118,10 +119,27 @@ export default function EventDetailPage() {
   )
   const identityKey = identityField?.field_key ?? null
 
-  // 義工專屬欄位：show_if 條件指向「身分別 = 義工」
+  // 義工專屬欄位：show_if 條件指向「身分別 = 義工」，
+  // 或條件指向另一個義工專屬欄位（巢狀，例如「欲發心組別」只在「義工組別＝其他」時出現）
+  const volunteerKeySet = useMemo(() => {
+    const keys = new Set()
+    if (!identityKey) return keys
+    let changed = true
+    while (changed) {
+      changed = false
+      for (const f of fields) {
+        if (keys.has(f.field_key) || !f.show_if) continue
+        if (f.show_if[identityKey] === '義工' || Object.keys(f.show_if).some(k => keys.has(k))) {
+          keys.add(f.field_key)
+          changed = true
+        }
+      }
+    }
+    return keys
+  }, [fields, identityKey])
   const isVolunteerField = useCallback(
-    f => !!identityKey && f?.show_if?.[identityKey] === '義工',
-    [identityKey]
+    f => !!f && volunteerKeySet.has(f.field_key),
+    [volunteerKeySet]
   )
 
   // 上山／下山相關欄位：依 field_label 字串自動偵測（不依寫死的 field_key）
@@ -251,6 +269,9 @@ export default function EventDetailPage() {
       kiosk_open: ev.kiosk_open !== false,  // 預設 true；僅明確設為 false 才關閉刷卡報名
       walkin_mode: !!ev.walkin_mode,
       offline_registration: !!ev.offline_registration,
+      needs_mountain_approval: !!ev.needs_mountain_approval,
+      approval_rejected_text: ev.approval_rejected_text ?? '',
+      auto_lock_at: isoToTaipeiInput(ev.auto_lock_at), // datetime-local 值（台北時間）
       location_tag: ev.location_tag ?? 'zhongtai',
       cover_image_url: ev.cover_image_url ?? '',
       cover_image_position: ev.cover_image_position ?? '50% 50%',
@@ -326,8 +347,21 @@ export default function EventDetailPage() {
       aVal = getDisplayName(a)
       bVal = getDisplayName(b)
     } else if (sortKey === 'checked_in_at') {
-      aVal = a.checked_in_at ?? ''
-      bVal = b.checked_in_at ?? ''
+      // 多場次「全部」視圖：依已報到場次數（多的在前；升冪＝多→少，降冪＝少→多）
+      if (event?.multi_session && sessionTab === 'all') {
+        const ca = new Set((a.session_checkins ?? []).map(c => c.session_id)).size
+        const cb = new Set((b.session_checkins ?? []).map(c => c.session_id)).size
+        const d = cb - ca
+        return sortDir === 'asc' ? d : -d
+      }
+      // 多場次「場次」視圖：依該場刷卡時間（早到的在前，沒刷卡的排最後；降冪相反但沒刷卡仍在最後）
+      const ta = effectiveCheckinAt(a) || ''
+      const tb = effectiveCheckinAt(b) || ''
+      if (!ta && !tb) return 0
+      if (!ta) return 1
+      if (!tb) return -1
+      const d = String(ta).localeCompare(String(tb))
+      return sortDir === 'asc' ? d : -d
     } else if (sortKey === 'updated_at' || sortKey === 'registered_at') {
       // 統一用 updated_at（registered_at 為舊鍵向後相容）
       aVal = a.updated_at ?? a.registered_at ?? ''
@@ -372,6 +406,10 @@ export default function EventDetailPage() {
   // 儲存活動基本資料 + 義工存取設定（同一顆按鈕一次存）
   async function handleSaveInfo(e) {
     e.preventDefault()
+    if (isTaipeiInputPast(form.auto_lock_at)) {
+      window.alert('「自動停止異動時間」已經過了，請改成之後的時間或按「清除」後再儲存。\n（若活動剛被自動鎖定，請重新整理頁面）')
+      return
+    }
     setSaving(true)
     const [infoRes, volunteerRes] = await Promise.all([
       updateEvent(id, {
@@ -402,6 +440,9 @@ export default function EventDetailPage() {
         kiosk_open: form.kiosk_open,
         walkin_mode: form.walkin_mode,
         offline_registration: form.offline_registration,
+        needs_mountain_approval: !!form.needs_mountain_approval,
+        approval_rejected_text: (form.approval_rejected_text ?? '').trim() || null,
+        auto_lock_at: taipeiInputToIso(form.auto_lock_at),
         location_tag: form.location_tag,
         cover_image_url: form.cover_image_url || null,
         cover_image_position: form.cover_image_position || '50% 50%',
@@ -844,6 +885,10 @@ export default function EventDetailPage() {
           setShowCancelled={setShowCancelled}
           cancelledChanges={cancelledChanges}
           setQrModal={setQrModal}
+          onApprovalApplied={updates => setRegistrations(prev => prev.map(r => {
+            const u = updates.find(x => x.ids.includes(r.registration_id))
+            return u ? { ...r, approval_status: u.status } : r
+          }))}
         />
       )}
 

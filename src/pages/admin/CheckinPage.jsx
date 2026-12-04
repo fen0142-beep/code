@@ -3,14 +3,15 @@ import { useParams, Link } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
 import {
   getAllEvents, getRegistrationForCheckin, getGuestRegistrationForCheckin,
-  checkIn, uncheckIn, getCheckinStats, getRegistrationsWithStudents, getDonorForRegistration,
+  checkIn, uncheckIn, getCheckinStats, getRegistrationsWithStudents, getDonorForRegistration, getDonorForGuestRegistration,
   getEventSessions, getSessionCheckinStats, getRegistrationForSessionCheckin,
   checkInSession, uncheckInSession,
   walkinRegister, walkinAddSession, getStudentById,
-  listEventDonorFields,
+  listEventDonorFields, listEventDonors, createGuestRegistration, getAllStudents,
 } from '../../lib/supabase'
 import CameraScanner from '../../components/CameraScanner'
 import { printDonorTicket } from '../../lib/printAgent'
+import { isBlockedByApproval } from '../../lib/approvalApi'
 
 const IDLE_SECONDS = 5 // 成功/失敗畫面停留秒數
 
@@ -58,15 +59,50 @@ function DonorCard({ donor, donorFields, showDetail }) {
   )
 }
 
+// 親友報名遇到同名功德主、系統無法確定是誰時，讓工作人員點選正確的那位（2026-10-07）
+function DonorChoicePanel({ choice, donorFields, onPick }) {
+  if (!choice) return null
+  return (
+    <div className="mt-6 mx-auto max-w-md bg-amber-50 border-2 border-amber-400 rounded-2xl p-5 text-left shadow-sm">
+      <p className="text-base font-bold text-amber-800 mb-1">
+        ⚠️ 有同名功德主，請選擇「{choice.ticketName}」是哪一位
+      </p>
+      <p className="text-xs text-amber-700 mb-3">選了之後才會出單；如果都不是，按「立即重置」。</p>
+      <div className="space-y-2">
+        {choice.candidates.map(c => {
+          const summary = (donorFields || [])
+            .map(f => ({ label: f.field_label, value: c.answers?.[f.field_key] }))
+            .filter(f => f.value && String(f.value).trim())
+            .slice(0, 4)
+            .map(f => `${f.label}：${f.value}`)
+            .join('　')
+          return (
+            <button
+              key={c.donor_id}
+              onClick={() => onPick(c)}
+              className="w-full text-left bg-white border border-amber-300 hover:bg-amber-100 active:scale-[0.99] rounded-xl px-4 py-3 transition-colors"
+            >
+              <span className="block text-base font-semibold text-gray-800 break-words">{summary || '（沒有其他資料）'}</span>
+              <span className="block text-xs text-gray-500 mt-0.5">{c.student_id ? `學員編號 ${c.student_id}` : '訪客型功德主'}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export default function CheckinPage() {
   const { id } = useParams()
   const [event, setEvent]           = useState(null) // 活動完整資訊（含 multi_session）
   const [sessions, setSessions]     = useState([])   // 多場次：場次清單
   const [currentSessionId, setCurrentSessionId] = useState(null) // 多場次：當前報到場次
   const [sessionPickerOpen, setSessionPickerOpen] = useState(false)
-  const [status, setStatus] = useState('idle') // idle | loading | success | already | not_found | not_in_session | error
+  const [status, setStatus] = useState('idle') // idle | loading | success | already | not_found | not_in_session | not_approved | error
   const [result, setResult] = useState(null) // { name, checkedInAt, registrationId, regId }
   const [donor, setDonor]   = useState(null) // 功德主紀錄（紫色卡片）
+  const [donorChoice, setDonorChoice] = useState(null) // 親友同名功德主待選：{ ticketName, candidates }
+  const donorChoiceRef = useRef(null) // 給 startCountdown 判斷「有待選就先不要倒數重置」
   const [donorFields, setDonorFields] = useState([]) // 該活動的功德主動態欄位（有序）
   const [countdown, setCountdown] = useState(IDLE_SECONDS)
   const [todayCount, setTodayCount] = useState(0)
@@ -80,6 +116,8 @@ export default function CheckinPage() {
   const [manualOpen, setManualOpen]     = useState(false)
   const [manualQuery, setManualQuery]   = useState('')
   const [allRegs, setAllRegs]           = useState([])
+  const [allStudents, setAllStudents]   = useState([]) // 全部學員（手動搜尋時列出「尚未報名」的學員，忘記帶學員證用）
+  const [allDonors, setAllDonors]       = useState([]) // 本場功德主名單（手動搜尋時列出「尚未報名」的功德主）
 
   const inputRef = useRef('')
   const countdownRef = useRef(null)
@@ -150,6 +188,31 @@ export default function CheckinPage() {
 
   useEffect(() => { loadAllRegs() }, [loadAllRegs])
 
+  const loadAllDonors = useCallback(async () => {
+    const { donors } = await listEventDonors(id)
+    setAllDonors(donors || [])
+  }, [id])
+  useEffect(() => { loadAllDonors() }, [loadAllDonors])
+  // 每次打開手動搜尋都重抓，確保看到最新名單
+  useEffect(() => { if (manualOpen) { loadAllRegs(); loadAllDonors() } }, [manualOpen]) // eslint-disable-line
+  useEffect(() => {
+    if (!manualOpen || allStudents.length > 0) return
+    getAllStudents().then(({ students }) => setAllStudents(students || []))
+  }, [manualOpen]) // eslint-disable-line
+
+  // 手動搜尋：功德主名單中「這場還沒有報名紀錄」的人（學員型比 student_id、訪客型比姓名）
+  const unregisteredDonors = useMemo(() => {
+    const q = manualQuery.trim().toLowerCase()
+    if (!q) return []
+    const regStudentIds = new Set(allRegs.map(r => r.student_id).filter(Boolean))
+    const regNames = new Set(allRegs.map(r => (r.students?.name ?? r.answers?.guest_name ?? '').trim()).filter(Boolean))
+    return allDonors.filter(d => {
+      const registered = d.student_id ? regStudentIds.has(d.student_id) : regNames.has((d.name || '').trim())
+      if (registered) return false
+      return `${d.name} ${d.student_id ?? ''}`.toLowerCase().includes(q)
+    })
+  }, [allDonors, allRegs, manualQuery])
+
   // 篩選清單
   const filteredRegs = useMemo(() => {
     const q = manualQuery.trim().toLowerCase()
@@ -162,6 +225,39 @@ export default function CheckinPage() {
     })
   }, [allRegs, manualQuery])
 
+  // 尚未報名的功德主：學員型 → 走刷卡流程（自由刷卡自動補報名／紅卡按鈕）；
+  // 非學員型 → 先建立訪客報名（多場次一併勾本場次），再走訪客報到流程，兩者都會出單
+  async function pickUnregisteredDonor(d) {
+    setManualOpen(false)
+    setManualQuery('')
+    if (d.student_id) { handleScan(d.student_id); return }
+    setStatus('loading')
+    const answers = isMulti && currentSessionId ? { sessions: [{ session_id: currentSessionId }] } : {}
+    const { registrationId, error } = await createGuestRegistration(id, d.name, answers)
+    if (error || !registrationId) {
+      console.error('[pickUnregisteredDonor]', error)
+      setStatus('error'); setResult(null); startCountdown()
+      return
+    }
+    loadAllRegs()
+    handleScan(registrationId)
+  }
+
+  // 尚未報名的學員（忘記帶學員證）：搜尋後最多列 20 位，點選走刷卡流程（自由刷卡自動補報名／紅卡按鈕）
+  const unregisteredStudents = useMemo(() => {
+    const q = manualQuery.trim().toLowerCase()
+    if (!q) return []
+    const regStudentIds = new Set(allRegs.map(r => r.student_id).filter(Boolean))
+    const donorStudentIds = new Set(unregisteredDonors.map(d => d.student_id).filter(Boolean))
+    return allStudents
+      .filter(st => st.active !== false && !regStudentIds.has(st.student_id) && !donorStudentIds.has(st.student_id))
+      .filter(st => {
+        const cls = (st.student_classes ?? []).map(c => `${c.class_name}${c.group_name ?? ''}`).join(' ')
+        return `${st.name} ${st.student_id} ${cls}`.toLowerCase().includes(q)
+      })
+      .slice(0, 20)
+  }, [allStudents, allRegs, unregisteredDonors, manualQuery])
+
   function pickManual(reg) {
     setManualOpen(false)
     setManualQuery('')
@@ -173,6 +269,12 @@ export default function CheckinPage() {
   useEffect(() => {
     function onKey(e) {
       if (status === 'loading') return
+      // 游標在輸入框（例如「手動搜尋報到」的搜尋框）裡時，交給輸入框自己處理，
+      // 不攔截退格鍵、也不把打字內容當成刷卡（2026-10-05）
+      const t = e.target
+      // 勾選框／按鈕不算（點完「功德主明細」勾選框後游標會停在上面，刷卡仍要正常運作）
+      const isTextInput = t && t.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset'].includes(t.type)
+      if (t && (isTextInput || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
       if (e.key === 'Enter') {
         const val = inputRef.current.trim()
         inputRef.current = ''
@@ -196,12 +298,36 @@ export default function CheckinPage() {
     setStatus('idle')
     setResult(null)
     setDonor(null)
+    donorChoiceRef.current = null
+    setDonorChoice(null)
     setCountdown(IDLE_SECONDS)
   }, [])
+
+  function setChoice(v) {
+    donorChoiceRef.current = v
+    setDonorChoice(v)
+  }
+
+  // 套用功德主查詢結果：確定的 → 紫色卡片；同名分不出來的 → 跳選單（此時不出單）
+  function applyDonorLookup(donorRec, candidates, ticketName) {
+    setDonor(donorRec || null)
+    setChoice(candidates && candidates.length > 1 ? { ticketName, candidates } : null)
+  }
+
+  // 工作人員在選單點選了正確的功德主 → 顯示紫色卡片並出單
+  function handlePickDonor(c) {
+    const ticketName = donorChoiceRef.current?.ticketName ?? ''
+    setDonor(c)
+    setChoice(null)
+    printDonorTicket({ name: ticketName, donor: c, donorFields, eventName: event?.name, copies: printCopies })
+    startCountdown()
+  }
 
   function startCountdown() {
     setCountdown(IDLE_SECONDS)
     clearInterval(countdownRef.current)
+    // 有同名功德主待選時先不倒數重置，等工作人員選完（或按「立即重置」）
+    if (donorChoiceRef.current) return
     countdownRef.current = setInterval(() => {
       setCountdown(prev => {
         if (prev <= 1) {
@@ -214,9 +340,27 @@ export default function CheckinPage() {
     }, 1000)
   }
 
+  // 現場補報名（自由刷卡／紅卡按鈕）完成後：查功德主、有就出單
+  async function donorTicketAfterWalkin(studentId, name) {
+    const { donor: d, candidates } = await getDonorForRegistration(id, studentId, null)
+    applyDonorLookup(d, candidates, name)
+    printDonorTicket({ name, donor: d, donorFields, eventName: event?.name, copies: printCopies })
+  }
+
   async function handleScan(scanned) {
+    // 活動資料尚未載入完（例如頁面剛重新載入）時 isMulti 會誤判為 false，
+    // 導致多場次活動的報到被寫進舊的整體欄位。載入完成前一律不處理刷卡。（2026-10-13）
+    if (!event) {
+      clearInterval(countdownRef.current)
+      setChoice(null)
+      setStatus('error')
+      setResult({ message: '頁面還在載入，請稍等幾秒後再刷一次' })
+      startCountdown()
+      return
+    }
     setStatus('loading')
     clearInterval(countdownRef.current)
+    setChoice(null)
 
     // ── 多場次活動：走 getRegistrationForSessionCheckin（三狀態 + 強制報到）──
     if (isMulti) {
@@ -235,8 +379,8 @@ export default function CheckinPage() {
         return
       }
       if (res.state === 'not_registered') {
-        // 自由刷卡模式：直接自動記錄，不顯示紅卡
-        if (event?.walkin_mode) {
+        // 自由刷卡模式：直接自動記錄，不顯示紅卡（需山上審核的活動不走自動記錄）
+        if (event?.walkin_mode && !event?.needs_mountain_approval) {
           const stu = await getStudentById(scanned).catch(() => null)
           const name = stu?.student?.name || scanned
           const { success } = await walkinRegister(id, scanned, { isMulti: true, sessionId: currentSessionId, terminal: 'admin-checkin' })
@@ -245,6 +389,7 @@ export default function CheckinPage() {
             refreshStats()
             setStatus('success')
             setResult({ name })
+            await donorTicketAfterWalkin(scanned, name)
           } else {
             setStatus('error')
             setResult(null)
@@ -263,22 +408,33 @@ export default function CheckinPage() {
         return
       }
 
+      // 山上審核：非核准者不寫入報到、不出單，直接紅卡
+      if (isBlockedByApproval(event, res.registration)) {
+        setStatus('not_approved')
+        setResult({ name: res.name })
+        startCountdown()
+        return
+      }
+
       // 查功德主紀錄（多場次活動目前不一定有，但保留邏輯）
-      const { donor: donorRec } = await getDonorForRegistration(
-        id,
-        res.isGuest ? null : res.registration.student_id,
-        res.isGuest ? res.name : null,
-      )
-      setDonor(donorRec || null)
+      // 親友（訪客型）：用親友本人姓名比對，小單也只印本人姓名（不含「（XX 親友）」）
+      const ticketName = res.isGuest
+        ? ((res.registration.answers?.guest_name || '').trim() || '訪客')
+        : res.name
+      const { donor: donorRec, candidates: donorCandidates } = res.isGuest
+        ? await getDonorForGuestRegistration(id, res.registration.answers?.guest_name)
+        : await getDonorForRegistration(id, res.registration.student_id, null)
+      applyDonorLookup(donorRec, donorCandidates, ticketName)
 
       if (res.state === 'already') {
         setStatus('already')
         setResult({
           name: res.name,
+          ticketName,
           checkedInAt: res.checkedInAt,
           regId: res.registration.registration_id,
         })
-        printDonorTicket({ name: res.name, donor: donorRec, donorFields, eventName: event?.name, copies: printCopies })
+        printDonorTicket({ name: ticketName, donor: donorRec, donorFields, eventName: event?.name, copies: printCopies })
         startCountdown()
         return
       }
@@ -287,6 +443,7 @@ export default function CheckinPage() {
         setStatus('not_in_session')
         setResult({
           name: res.name,
+          ticketName,
           regId: res.registration.registration_id,
           currentAnswers: res.registration.answers || {},
         })
@@ -299,8 +456,8 @@ export default function CheckinPage() {
         setTodayCount(c => c + 1)
         refreshStats()
         setStatus('success')
-        setResult({ name: res.name, regId: res.registration.registration_id })
-        printDonorTicket({ name: res.name, donor: donorRec, donorFields, eventName: event?.name, copies: printCopies })
+        setResult({ name: res.name, ticketName, regId: res.registration.registration_id })
+        printDonorTicket({ name: ticketName, donor: donorRec, donorFields, eventName: event?.name, copies: printCopies })
         startCountdown()
       } else {
         setStatus('error')
@@ -317,8 +474,8 @@ export default function CheckinPage() {
 
     // 找不到學員報名 → 自由刷卡模式直接記錄，否則再試訪客報名 ID
     if (error === 'NOT_REGISTERED') {
-      // 自由刷卡模式：直接自動記錄，不需要查訪客報名
-      if (event?.walkin_mode) {
+      // 自由刷卡模式：直接自動記錄，不需要查訪客報名（需山上審核的活動不走自動記錄）
+      if (event?.walkin_mode && !event?.needs_mountain_approval) {
         const stu = await getStudentById(scanned).catch(() => null)
         const name = stu?.student?.name || scanned
         const { success } = await walkinRegister(id, scanned, { terminal: 'admin-checkin' })
@@ -327,6 +484,7 @@ export default function CheckinPage() {
           refreshStats()
           setStatus('success')
           setResult({ name })
+          await donorTicketAfterWalkin(scanned, name)
         } else {
           setStatus('error')
           setResult(null)
@@ -369,18 +527,28 @@ export default function CheckinPage() {
           : (registration.answers?.guest_name ?? '訪客'))
       : (registration.students?.name ?? scanned)
 
-    // 查功德主紀錄（學員型用 student_id、訪客型用 name；查不到回 null）
-    const { donor: donorRec } = await getDonorForRegistration(
-      id,
-      isGuest ? null : registration.student_id,
-      isGuest ? name : null,
-    )
-    setDonor(donorRec || null)
+    // 山上審核：非核准者不寫入報到、不出單，直接紅卡
+    if (isBlockedByApproval(event, registration)) {
+      setStatus('not_approved')
+      setResult({ name })
+      startCountdown()
+      return
+    }
+
+    // 查功德主紀錄（學員型用 student_id；親友型用親友本人姓名，同名分不出來時跳選單）
+    // 小單只印本人姓名，不含「（XX 親友）」
+    const ticketName = isGuest
+      ? ((registration.answers?.guest_name || '').trim() || '訪客')
+      : name
+    const { donor: donorRec, candidates: donorCandidates } = isGuest
+      ? await getDonorForGuestRegistration(id, registration.answers?.guest_name)
+      : await getDonorForRegistration(id, registration.student_id, null)
+    applyDonorLookup(donorRec, donorCandidates, ticketName)
 
     if (registration.checked_in_at) {
       setStatus('already')
-      setResult({ name, checkedInAt: registration.checked_in_at, registrationId: registration.registration_id })
-      printDonorTicket({ name, donor: donorRec, donorFields, eventName: event?.name, copies: printCopies })
+      setResult({ name, ticketName, checkedInAt: registration.checked_in_at, registrationId: registration.registration_id })
+      printDonorTicket({ name: ticketName, donor: donorRec, donorFields, eventName: event?.name, copies: printCopies })
       startCountdown()
       return
     }
@@ -390,8 +558,8 @@ export default function CheckinPage() {
       setTodayCount(c => c + 1)
       refreshStats()
       setStatus('success')
-      setResult({ name, registrationId: registration.registration_id })
-      printDonorTicket({ name, donor: donorRec, donorFields, eventName: event?.name, copies: printCopies })
+      setResult({ name, ticketName, registrationId: registration.registration_id })
+      printDonorTicket({ name: ticketName, donor: donorRec, donorFields, eventName: event?.name, copies: printCopies })
       startCountdown()
     } else {
       setStatus('error')
@@ -414,7 +582,8 @@ export default function CheckinPage() {
       setTodayCount(c => c + 1)
       refreshStats()
       setStatus('success')
-      // result.name 沿用
+      // result.name 沿用；功德主在刷卡當下已查過（donor state），補報名成功後出單
+      printDonorTicket({ name: result.ticketName ?? result.name, donor, donorFields, eventName: event?.name, copies: printCopies })
       startCountdown()
     } else {
       console.error('[walkinAddSession]', error)
@@ -438,6 +607,7 @@ export default function CheckinPage() {
       refreshStats()
       setStatus('success')
       // result.name 沿用
+      await donorTicketAfterWalkin(result.studentId, result.name)
       startCountdown()
     } else {
       console.error('[walkinRegister]', error)
@@ -500,9 +670,48 @@ export default function CheckinPage() {
               </div>
             </div>
             <div className="flex-1 overflow-y-auto divide-y">
-              {filteredRegs.length === 0 ? (
+              {!event?.needs_mountain_approval && unregisteredDonors.length > 0 && (
+                <div className="bg-purple-50/60">
+                  <div className="px-4 pt-2 pb-1 text-xs text-purple-700 font-semibold">功德主・尚未報名（點選後補報名、報到並出單）</div>
+                  {unregisteredDonors.map(d => (
+                    <button
+                      key={d.donor_id}
+                      onClick={() => pickUnregisteredDonor(d)}
+                      className="w-full text-left px-4 py-3 hover:bg-purple-100 active:bg-purple-200 transition-colors border-t border-purple-100"
+                    >
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-gray-800">{d.name}</span>
+                        <span className="text-xs bg-purple-100 text-purple-700 border border-purple-200 rounded-full px-1.5">功德主</span>
+                        {!d.student_id && <span className="text-xs bg-blue-100 text-blue-600 rounded-full px-1.5">非學員</span>}
+                      </div>
+                      {d.student_id && <div className="text-xs text-gray-500 mt-0.5">編號：{d.student_id}</div>}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!event?.needs_mountain_approval && unregisteredStudents.length > 0 && (
+                <div className="bg-rose-50/50">
+                  <div className="px-4 pt-2 pb-1 text-xs text-rose-700 font-semibold">學員・尚未報名本活動（點選後現場報名並報到）</div>
+                  {unregisteredStudents.map(st => (
+                    <button
+                      key={st.student_id}
+                      onClick={() => { setManualOpen(false); setManualQuery(''); handleScan(st.student_id) }}
+                      className="w-full text-left px-4 py-3 hover:bg-rose-100 active:bg-rose-200 transition-colors border-t border-rose-100"
+                    >
+                      <span className="font-semibold text-gray-800">{st.name}</span>
+                      <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap gap-2">
+                        <span>編號：{st.student_id}</span>
+                        {(st.student_classes ?? []).length > 0 && (
+                          <span>{st.student_classes.map(c => c.class_name + (c.group_name ? ' ' + c.group_name : '')).join(' / ')}</span>
+                        )}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {filteredRegs.length === 0 && unregisteredDonors.length === 0 && unregisteredStudents.length === 0 ? (
                 <div className="text-center text-gray-400 py-12 text-sm">無符合的報名紀錄</div>
-              ) : (
+              ) : filteredRegs.length === 0 ? null : (
                 filteredRegs.map(r => {
                   const guestNameLabel = r.answers?.host_name
                     ? `${r.answers?.guest_name ?? '訪客'}（${r.answers.host_name} 親友）`
@@ -588,17 +797,13 @@ export default function CheckinPage() {
         </Link>
         <span className="text-gray-300">|</span>
         <h2 className="text-lg font-bold text-gray-800">{event?.name || '現場報到'}</h2>
-        <label className="flex items-center gap-1 text-xs text-gray-500">
-          本次份數
-          <input
-            type="number"
-            min={1}
-            max={10}
-            value={printCopies}
-            onChange={e => setPrintCopies(Math.min(10, Math.max(1, parseInt(e.target.value, 10) || 1)))}
-            className="w-14 border border-gray-300 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-amber-300"
-          />
-        </label>
+        {/* 出單份數只顯示、不可在報到頁修改（2026-10-05）：
+            原本這裡是可輸入的數字框，游標停在框內時，掃描機刷卡送出的學員編號會一起被打進框裡，
+            份數被夾到上限 10，之後每張都印 10 份（10/3 預演實際發生）。
+            份數改到後台「功德主管理」的預設出單份數設定，報到頁打開時讀取。 */}
+        <span className="text-xs text-gray-500">
+          出單份數：<strong className="text-gray-700">{printCopies}</strong> 份
+        </span>
         <label className="flex items-center gap-1 text-xs text-gray-500">
           <input
             type="checkbox"
@@ -689,11 +894,12 @@ export default function CheckinPage() {
             <p className="text-4xl font-bold text-green-700 mb-2">{result.name}</p>
             <p className="text-xl text-green-600">報到成功！</p>
             <DonorCard donor={donor} donorFields={donorFields} showDetail={showDonorDetail} />
-            <p className="text-sm text-gray-400 mt-4">{countdown} 秒後自動重置</p>
+            <DonorChoicePanel choice={donorChoice} donorFields={donorFields} onPick={handlePickDonor} />
+            <p className="text-sm text-gray-400 mt-4">{donorChoice ? '請先選擇上方功德主，或按「立即重置」' : `${countdown} 秒後自動重置`}</p>
             <div className="flex items-center justify-center gap-4 mt-2">
               {donor && (
                 <button
-                  onClick={() => printDonorTicket({ name: result.name, donor, donorFields, eventName: event?.name, copies: printCopies })}
+                  onClick={() => printDonorTicket({ name: result.ticketName ?? result.name, donor, donorFields, eventName: event?.name, copies: printCopies })}
                   className="text-xs text-gray-400 hover:text-gray-600 underline"
                 >
                   🖨 重新列印
@@ -715,10 +921,11 @@ export default function CheckinPage() {
             <p className="text-4xl font-bold text-amber-700 mb-2">{result.name}</p>
             <p className="text-xl text-amber-600">已於 {new Date(result.checkedInAt).toLocaleTimeString('zh-TW', { hour12: false })} 報到過</p>
             <DonorCard donor={donor} donorFields={donorFields} showDetail={showDonorDetail} />
+            <DonorChoicePanel choice={donorChoice} donorFields={donorFields} onPick={handlePickDonor} />
             <div className="flex gap-3 justify-center mt-5">
               {donor && (
                 <button
-                  onClick={() => printDonorTicket({ name: result.name, donor, donorFields, eventName: event?.name, copies: printCopies })}
+                  onClick={() => printDonorTicket({ name: result.ticketName ?? result.name, donor, donorFields, eventName: event?.name, copies: printCopies })}
                   className="text-sm text-gray-500 hover:text-gray-700 border border-gray-200 px-4 py-2 rounded-lg transition-colors"
                 >
                   🖨 重新列印
@@ -734,7 +941,7 @@ export default function CheckinPage() {
                 onClick={resetToIdle}
                 className="text-sm text-gray-500 hover:text-gray-700 border border-gray-200 px-4 py-2 rounded-lg transition-colors"
               >
-                返回（{countdown}s）
+                {donorChoice ? '返回' : `返回（${countdown}s）`}
               </button>
             </div>
           </div>
@@ -753,13 +960,16 @@ export default function CheckinPage() {
                     （將補報此場次：{currentSession ? formatSessionLabel(currentSession) : '—'}）
                   </p>
                 )}
+                {event?.needs_mountain_approval && (
+                  <p className="text-sm text-gray-500 mt-2">此活動需山上審核，不開放現場報名，請洽師父</p>
+                )}
                 <div className="flex gap-3 justify-center mt-5 flex-wrap">
-                  <button
+                  {!event?.needs_mountain_approval && <button
                     onClick={handleWalkinRegister}
                     className="text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 px-5 py-2.5 rounded-lg transition-colors shadow-sm"
                   >
                     📝 現場報名{isMulti ? '此場次' : ''}（自動報到）
-                  </button>
+                  </button>}
                   <button
                     onClick={resetToIdle}
                     className="text-sm text-gray-500 hover:text-gray-700 border border-gray-200 px-4 py-2 rounded-lg transition-colors"
@@ -806,10 +1016,22 @@ export default function CheckinPage() {
           </div>
         )}
 
+        {status === 'not_approved' && result && (
+          <div className="text-center">
+            <div className="text-8xl mb-6">⛔</div>
+            <p className="text-4xl font-bold text-red-700 mb-2">{result.name}</p>
+            <p className="text-2xl font-bold text-red-600">尚未核准，請洽師父</p>
+            <p className="text-sm text-gray-500 mt-1">（此活動需山上審核，未寫入報到）</p>
+            <p className="text-sm text-gray-400 mt-4">{countdown} 秒後自動重置</p>
+            <button onClick={resetToIdle} className="mt-2 text-xs text-gray-400 hover:text-gray-600 underline">立即重置</button>
+          </div>
+        )}
+
         {status === 'error' && (
           <div className="text-center">
             <div className="text-8xl mb-6">🔴</div>
             <p className="text-2xl font-bold text-red-500 mb-2">發生錯誤</p>
+            {result?.message && <p className="text-lg text-gray-600">{result.message}</p>}
             <p className="text-sm text-gray-400 mt-4">{countdown} 秒後自動重置</p>
             <button onClick={resetToIdle} className="mt-2 text-xs text-gray-400 hover:text-gray-600 underline">立即重置</button>
           </div>

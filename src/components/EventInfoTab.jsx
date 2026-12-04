@@ -3,6 +3,8 @@ import { slotsForDirection } from '../lib/carSlotHelpers'
 import ImagePositionEditor from './ImagePositionEditor'
 import EventSessionFieldsPanel from './EventSessionFieldsPanel'
 import EventSessionsPanel from './EventSessionsPanel'
+import ApprovalSettings from './approval/ApprovalSettings'
+import AutoLockSetting from './AutoLockSetting'
 
 const UP_SLOT_CHOICES = ['上午', '中午', '下午']
 const DOWN_SLOT_CHOICES = ['上午', '中午', '下午', '晚上']
@@ -317,6 +319,11 @@ export default function EventInfoTab({ saving, handleSaveInfo, form, setForm, ev
 
             // 切換時同步設定底層三個欄位
             function handleRegMode(mode) {
+              // 山上審核與自由刷卡互斥（另一邊的防呆在 ApprovalSettings）
+              if (mode === 'walkin' && form.needs_mountain_approval) {
+                window.alert('此活動已開啟「需山上審核」，不能改成自由刷卡參加。\n請先關閉山上審核。')
+                return
+              }
               setForm(f => ({
                 ...f,
                 kiosk_open: mode === 'kiosk' || mode === 'walkin',
@@ -402,6 +409,9 @@ export default function EventInfoTab({ saving, handleSaveInfo, form, setForm, ev
             )
           })()}
         </div>
+
+        {/* ── 山上審核（禪七／護七）─────────────────────── */}
+        <ApprovalSettings form={form} setForm={setForm} />
 
         {/* ── 活動介紹頁設定 ─────────────────────────────── */}
         <div className="sm:col-span-2 mt-2">
@@ -544,6 +554,7 @@ export default function EventInfoTab({ saving, handleSaveInfo, form, setForm, ev
             ? '前台學員只能查看報名資料，無法新增、修改或取消。如需調整請在此解鎖。'
             : '按下「停止異動」後，前台將顯示「如需異動請聯絡精舍」，學員無法自行新增或取消報名。'}
         </p>
+        <AutoLockSetting form={form} setForm={setForm} locked={event.locked} />
       </div>
       <button
         disabled={locking}
@@ -553,8 +564,9 @@ export default function EventInfoTab({ saving, handleSaveInfo, form, setForm, ev
           const { success, error: err } = await toggleEventLock(id, newLocked)
           setLocking(false)
           if (!success) { setSaveMsg(`❌ 操作失敗：${err}`); return }
-          setEvent(ev => ({ ...ev, locked: newLocked }))
+          setEvent(ev => ({ ...ev, locked: newLocked, ...(newLocked ? { auto_lock_at: null } : {}) }))
           if (!newLocked) setForm(f => ({ ...f, volunteer_open: false }))
+          if (newLocked) setForm(f => ({ ...f, auto_lock_at: '' })) // 手動鎖定時資料庫已清空自動鎖定時間
           setSaveMsg(newLocked ? '🔒 已停止異動' : '🔓 已開放異動')
           setTimeout(() => setSaveMsg(''), 3000)
         }}
@@ -570,23 +582,17 @@ export default function EventInfoTab({ saving, handleSaveInfo, form, setForm, ev
 
     {/* 義工開放模式（鎖定時才顯示，隨儲存設定一起送出） */}
     {event.locked && (
-      <div style={{
-        marginTop: '8px',
-        marginLeft: '28px',
-        display: 'flex',
-        alignItems: 'flex-start',
-        gap: '8px',
-      }}>
+      <div className="mt-2 ml-7 flex items-start gap-2">
         <input
           type="checkbox"
           id="volunteer_open"
           checked={!!form.volunteer_open}
           onChange={e => setForm(f => ({ ...f, volunteer_open: e.target.checked }))}
-          style={{ marginTop: '3px', accentColor: '#16a34a' }}
+          className="w-4 h-4 mt-0.5 accent-green-600 cursor-pointer"
         />
-        <label htmlFor="volunteer_open" style={{ fontSize: '0.85rem', color: '#374151', cursor: 'pointer' }}>
-          開放義工繼續報名
-          <span style={{ display: 'block', fontSize: '0.75rem', color: '#9CA3AF', marginTop: '2px' }}>
+        <label htmlFor="volunteer_open" className="cursor-pointer">
+          <span className="block text-sm font-semibold text-gray-700">開放義工繼續報名</span>
+          <span className="block text-xs text-gray-500 mt-1">
             勾選後，刷卡頁仍可報名，但身分別固定為「義工」。勾選後請按頂部「💾 儲存設定」。
           </span>
         </label>

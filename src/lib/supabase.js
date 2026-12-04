@@ -31,7 +31,8 @@ async function fetchAllRows(makeQuery, pageSize = 1000) {
   return { data: all, error: null }
 }
 
-const chunk = (arr, n) => {
+// 分批工具：approvalApi.js 也沿用（export 出去，不另寫一份）
+export const chunk = (arr, n) => {
   const out = []
   for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n))
   return out
@@ -438,9 +439,10 @@ export async function deleteEvent(eventId) {
  * 切換活動鎖定狀態（停止／開放異動）
  */
 export async function toggleEventLock(eventId, locked) {
+  // 手動鎖定時一併清空「自動停止異動時間」，避免之後手動解除又被排程鎖回去
   const { error } = await supabase
     .from('events')
-    .update({ locked })
+    .update(locked ? { locked, auto_lock_at: null } : { locked })
     .eq('event_id', eventId)
 
   if (error) return { success: false, error: error.message }
@@ -746,6 +748,7 @@ export async function getRegistrationsWithStudents(eventId) {
       terminal,
       source,
       dormitory_room,
+      approval_status,
       students!student_id ( name, student_classes ( class_name, group_name ) )
     `)
     .eq('event_id', eventId)
@@ -763,7 +766,7 @@ export async function getRegistrationsWithStudents(eventId) {
 export async function getRegistrationForCheckin(eventId, studentId) {
   const { data, error } = await supabase
     .from('registrations')
-    .select('registration_id, student_id, answers, checked_in_at, students!student_id(name)')
+    .select('registration_id, student_id, answers, checked_in_at, approval_status, students!student_id(name)')
     .eq('event_id', eventId)
     .eq('student_id', studentId)
     .single()
@@ -781,7 +784,7 @@ export async function getRegistrationForCheckin(eventId, studentId) {
 export async function getGuestRegistrationForCheckin(eventId, registrationId) {
   const { data, error } = await supabase
     .from('registrations')
-    .select('registration_id, answers, checked_in_at')
+    .select('registration_id, answers, checked_in_at, approval_status')
     .eq('registration_id', registrationId)
     .eq('event_id', eventId)
     .single()
@@ -953,7 +956,7 @@ export async function getRegistrationForSessionCheckin(eventId, scanned, session
   // 先用學員編號查 registration
   let { data: reg, error } = await supabase
     .from('registrations')
-    .select('registration_id, student_id, answers, students!student_id(name)')
+    .select('registration_id, student_id, answers, approval_status, students!student_id(name)')
     .eq('event_id', eventId)
     .eq('student_id', scanned)
     .maybeSingle()
@@ -968,7 +971,7 @@ export async function getRegistrationForSessionCheckin(eventId, scanned, session
   if (!reg && !error && UUID_RE.test(String(scanned))) {
     const guest = await supabase
       .from('registrations')
-      .select('registration_id, student_id, answers')
+      .select('registration_id, student_id, answers, approval_status')
       .eq('event_id', eventId)
       .eq('registration_id', scanned)
       .maybeSingle()
@@ -1637,6 +1640,7 @@ export async function getEventRegistrationsDetail(eventId) {
       pre_depart_override,
       late_return_override,
       dormitory_room,
+      approval_status,
       students!student_id ( name, student_classes(class_name, group_name) )
     `)
     .eq('event_id', eventId)
@@ -2659,6 +2663,52 @@ export async function bulkUpsertEventDonors(eventId, rows) {
 }
 
 /**
+ * 覆蓋匯入用：找出「系統裡有、但這次匯入檔沒有」的功德主（2026-10-07 新增）
+ *   rows: 與 bulkUpsertEventDonors 相同格式 [{ student_id?, name }]
+ *   比對規則與 bulkUpsertEventDonors 一致：學員型用 student_id、訪客型用姓名。
+ *   回傳 stale: [{ donor_id, student_id, name, hasDayOf }]
+ *   hasDayOf = 已有午齋桌次／桌長等當天資料（刪除會一併消失，預覽時要特別標示）
+ */
+export async function findStaleEventDonors(eventId, rows) {
+  const { data, error } = await supabase
+    .from('event_donors')
+    .select('donor_id, student_id, name, lunch_table, is_table_leader')
+    .eq('event_id', eventId)
+  if (error) return { stale: [], error: error.message }
+
+  const keepStudents = new Set()
+  const keepGuests   = new Set()
+  for (const r of rows || []) {
+    const sid  = r.student_id ? String(r.student_id).trim() : null
+    const name = (r.name || '').trim()
+    if (sid) keepStudents.add(sid)
+    else if (name) keepGuests.add(name)
+  }
+
+  const stale = (data || [])
+    .filter(d => d.student_id ? !keepStudents.has(d.student_id) : !keepGuests.has(d.name))
+    .map(d => ({
+      donor_id:   d.donor_id,
+      student_id: d.student_id,
+      name:       d.name,
+      hasDayOf:   !!(d.is_table_leader || (d.lunch_table !== null && d.lunch_table !== undefined && String(d.lunch_table).trim() !== '')),
+    }))
+  return { stale, error: null }
+}
+
+/** 依 donor_id 批次刪除功德主（覆蓋匯入的第二步，必須在匯入成功之後才呼叫） */
+export async function deleteEventDonorsByIds(eventId, donorIds) {
+  if (!donorIds || donorIds.length === 0) return { deleted: 0, error: null }
+  const { error } = await supabase
+    .from('event_donors')
+    .delete()
+    .eq('event_id', eventId)
+    .in('donor_id', donorIds)
+  if (error) return { deleted: 0, error: error.message }
+  return { deleted: donorIds.length, error: null }
+}
+
+/**
  * 報到時查功德主資訊
  *   - 有 studentId 先用 (event_id, student_id) 查（學員型）
  *   - 沒有或查不到，再用 (event_id, name) 查（訪客型）
@@ -2694,6 +2744,52 @@ export async function getDonorForRegistration(eventId, studentId, guestName) {
   }
 
   return { donor: null, error: null }
+}
+
+/**
+ * 親友（訪客型）報名刷卡報到時，找對應的功德主紀錄。（2026-10-07 新增）
+ *
+ * 為什麼不沿用 getDonorForRegistration：報到頁顯示的姓名是「陳春雄（李秀雲 親友）」這種組合字串，
+ * 拿去比對 event_donors.name（只有「陳春雄」）永遠對不上，而且舊寫法只比對 student_id 為空的功德主，
+ * 漏掉「功德主本人有學員帳號、但這場被親友用代報親友報名」的人。9/20 加了「沒有功德主紀錄就不出單」
+ * 之後，這些親友功德主就完全不會出單。
+ *
+ * 做法：只用親友本人的姓名（answers.guest_name）比對，不管功德主有沒有學員帳號；
+ * 同名時先排除「學員型功德主、且該學員本人在這場已有自己的報名」（他會用自己的學員證報到，
+ * 這張親友報名不太可能是他）；剩 1 位 → 直接用；剩多位 → 不猜，交給前端跳選單讓工作人員選。
+ * 回傳 { donor, candidates, error }：donor 有值＝確定是誰；candidates 長度>1＝需要人工選擇。
+ */
+export async function getDonorForGuestRegistration(eventId, guestName) {
+  const name = (guestName || '').trim()
+  if (!eventId || !name) return { donor: null, candidates: [], error: null }
+
+  const { data, error } = await supabase
+    .from('event_donors')
+    .select(DONOR_COLS)
+    .eq('event_id', eventId)
+    .eq('name', name)
+  if (error) return { donor: null, candidates: [], error: error.message }
+
+  let list = data || []
+  if (list.length === 0) return { donor: null, candidates: [], error: null }
+
+  const studentIds = list.filter(d => d.student_id).map(d => d.student_id)
+  if (studentIds.length > 0) {
+    const { data: regs, error: regErr } = await supabase
+      .from('registrations')
+      .select('student_id')
+      .eq('event_id', eventId)
+      .in('student_id', studentIds)
+    // 查不到「本人是否已報名」時不擅自排除，保留所有候選人（寧可請工作人員選，也不要猜錯）
+    if (!regErr) {
+      const own = new Set((regs || []).map(r => r.student_id))
+      list = list.filter(d => !(d.student_id && own.has(d.student_id)))
+    }
+  }
+
+  if (list.length === 0) return { donor: null, candidates: [], error: null }
+  if (list.length === 1) return { donor: list[0], candidates: [], error: null }
+  return { donor: null, candidates: list, error: null }
 }
 
 // trim 後空字串 → null（DB 端統一 null 表示「沒填」，報到時整列不顯示）
@@ -2922,7 +3018,7 @@ export async function getPublicActivities() {
   const today = new Date().toISOString().slice(0, 10)
   const { data, error } = await supabase
     .from('events')
-    .select('event_id, name, date_start, date_end, location, location_tag, status, locked, volunteer_open, offline_registration, cover_image_url, cover_image_position, description, related_links, show_on_activities')
+    .select('event_id, name, date_start, date_end, location, location_tag, status, locked, volunteer_open, offline_registration, cover_image_url, cover_image_position, description, related_links, show_on_activities, needs_mountain_approval, approval_rejected_text')
     .eq('show_on_activities', true)
     .neq('event_id', CANARY_EVENT_ID) // 排除 canary 監控假活動，防呆（canary 目前預設不會勾 show_on_activities，但保險起見一併排除）
     .or(`date_end.is.null,date_end.gte.${today}`)
@@ -2935,7 +3031,7 @@ export async function getPublicActivities() {
 export async function getPublicActivity(eventId) {
   const { data, error } = await supabase
     .from('events')
-    .select('event_id, name, date_start, date_end, location, location_tag, status, locked, volunteer_open, offline_registration, cover_image_url, cover_image_position, description, related_links')
+    .select('event_id, name, date_start, date_end, location, location_tag, status, locked, volunteer_open, offline_registration, cover_image_url, cover_image_position, description, related_links, needs_mountain_approval, approval_rejected_text')
     .eq('event_id', eventId)
     .single()
   if (error) return { data: null, error: error.message }
