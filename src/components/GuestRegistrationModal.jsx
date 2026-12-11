@@ -46,6 +46,8 @@ export default function GuestRegistrationModal({ open, onClose, onSuccess, event
       eventId,
       eventName: event.name,
       studentName: guestName.trim(),
+      studentId: null,
+      hostStudentId: null,
       changeType: 'created',
       oldAnswers: null,
       newAnswers: {

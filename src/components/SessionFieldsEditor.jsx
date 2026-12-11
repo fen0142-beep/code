@@ -1,58 +1,33 @@
-// 場次共用子欄位編輯器（純 controlled，受 value/onChange 控制）
+// 場次子題目（程式內部仍叫「場次共用子欄位」event_session_fields）編輯器（純 controlled，受 value/onChange 控制）
 //
-// 從原本 EventSessionFieldsPanel 抽出來，作為共用 UI 元件：
-//   - EventSessionFieldsPanel 用它（活動詳情頁，auto-save）
-//   - TemplatesPage          用它（模板編輯器，跟 fields 一起按鈕儲存）
+// 目前只有 EventSessionFieldsPanel 用它（活動設定 ④，auto-save）。
+// 2026-12-09 介面優化第 4 批：改成跟「報名題目」一致的白話版——每題一行摘要、點一下展開、一次只展開一題。
 //
-// 兩種 commit 回呼：
-//   onChange(next)  — 編輯中（輸入框 onChange / option label 改字…）。父元件只更新 state，不存。
-//   onCommit(next)  — 行為完成、需要存（onBlur / 切類型 / 刪欄位 / 移位 / 切時段…）。
-//                     父元件可以接收後立即送出儲存（如 EventSessionFieldsPanel），
-//                     也可以單純 setState 等使用者按主按鈕（如 TemplatesPage）。
-//
+// 兩種回呼（時機跟改版前完全一樣）：
+//   onChange(next)  — 編輯中（輸入框打字、選項改字、新增空白選項）。父元件只更新 state，不存。
+//   onCommit(next)  — 行為完成、需要存（輸入框離開 onBlur、換題型、必填、出現時機、看板統計用途、
+//                     停車車種、刪選項、新增／刪除題目、上移／下移）。EventSessionFieldsPanel 收到就存。
 // 若父元件不需要區分 onChange / onCommit，可只傳 onChange。
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { FIELD_TYPE_CHOICES } from '../lib/fieldTypes'
+import { patchMeta, renameMetaKey } from '../lib/fields/optionMeta'
+import {
+  PERIOD_LABEL, PERIOD_ORDER, SESSION_FIELD_TYPES, appearMode, sessionFieldSummary,
+} from '../lib/fields/sessionFieldSummary'
+import { DASHBOARD_ROLES as FIELD_DASHBOARD_ROLES, PARKING_KINDS } from './fields/FieldAdvanced'
 
-const PERIOD_OPTIONS = [
-  { value: 'morning',   label: '上午' },
-  { value: 'afternoon', label: '下午' },
-  { value: 'evening',   label: '晚上' },
-]
+// 清洗與檢查已搬到 src/lib/fields/sessionFieldsSave.js；這裡照舊轉出，呼叫端不用改
+export { cleanSessionFieldsForSave, validateSessionFields } from '../lib/fields/sessionFieldsSave'
 
-const FIELD_TYPE_OPTIONS = [
-  { value: 'radio',   label: 'radio（單選按鈕）' },
-  { value: 'boolean', label: 'boolean（單一勾選）' },
-  { value: 'text',    label: 'text（文字輸入）' },
-]
+const PERIOD_OPTIONS = PERIOD_ORDER.map(value => ({ value, label: PERIOD_LABEL[value] }))
 
-const DASHBOARD_ROLES = [
-  { value: '',             label: '不特化（依預設呈現）' },
-  { value: 'lunch_total',  label: '午齋總份數（boolean）' },
-  { value: 'parking_kind', label: '停車車種（radio + 選項標記）' },
-]
+// 題型按鈕：只有這裡支援的三種，名稱沿用報名題目的白話
+const TYPE_CHOICES = FIELD_TYPE_CHOICES.filter(c => SESSION_FIELD_TYPES.includes(c.type))
 
-const PARKING_KINDS = [
-  { value: '',           label: '—' },
-  { value: 'motorcycle', label: '機車' },
-  { value: 'car',        label: '汽車' },
-  { value: 'none',       label: '不算' },
-]
+// 看板統計用途：沿用報名題目的白話；場次子題目跟改版前一樣不提供「統計身分別」
+const DASHBOARD_ROLES = FIELD_DASHBOARD_ROLES.filter(r => r.value !== 'identity')
 
-function patchMeta(meta, key, value) {
-  const next = { ...(meta || {}) }
-  if (value === null || value === undefined || value === '') delete next[key]
-  else next[key] = value
-  return Object.keys(next).length === 0 ? null : next
-}
-
-function renameMetaKey(meta, oldKey, newKey) {
-  if (!meta || !(oldKey in meta)) return meta
-  const v = meta[oldKey]
-  const next = { ...meta }
-  delete next[oldKey]
-  if (newKey) next[newKey] = v
-  return Object.keys(next).length === 0 ? null : next
-}
+const inputCls = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400'
 
 function slugifyLabel(label) {
   const trimmed = (label || '').trim().toLowerCase()
@@ -111,32 +86,34 @@ export default function SessionFieldsEditor({
   value,
   onChange,
   onCommit,                  // 若未提供則 fallback 用 onChange
-  heading = '📋 場次共用子欄位',
-  description = '學員勾選任一場次時，下方會出現的子問題（例：午齋、停車…）。可指定只在特定時段顯示。',
-  emptyHint = '尚無子欄位，點下方「＋ 新增子欄位」開始設定',
+  heading = '📋 場次子欄位',
+  description = '學員勾選任一場次時，下方會出現的問題（例：午齋、停車）。可以指定只在某些時段或某些場次出現。',
+  emptyHint = '還沒有場次子欄位，點下方「＋ 新增欄位」開始設定',
   statusSlot = null,         // 父元件想顯示 saving 狀態時塞進這個位置（右上角）
-  sessions = [],              // 該活動實際場次陣列（含 session_id/date/time_period/dharma_name），有值才顯示「只在特定場次」區塊
+  sessions = [],              // 該活動實際場次陣列（含 session_id/date/time_period/dharma_name），有值才提供「只在某些場次」
 }) {
   const fields = useMemo(() => ensureKeys(value), [value])
   const commit = onCommit || onChange
+  const [expandedKey, setExpandedKey] = useState(null) // 一次只展開一題（用 _key 記，上移下移後仍是同一題）
 
   function update(next)   { onChange(next) }
   function emit(next)     { commit(next) }
 
   function updateField(key, patch) {
-    const next = fields.map(f => f._key === key ? { ...f, ...patch } : f)
-    update(next)
+    update(fields.map(f => f._key === key ? { ...f, ...patch } : f))
   }
   function commitField(key, patch) {
-    const next = fields.map(f => f._key === key ? { ...f, ...patch } : f)
-    emit(next)
+    emit(fields.map(f => f._key === key ? { ...f, ...patch } : f))
   }
 
   function addField() {
-    emit([...fields, EMPTY_FIELD()])
+    const nf = EMPTY_FIELD()
+    emit([...fields, nf])
+    setExpandedKey(nf._key) // 新增後自動展開新題
   }
   function removeField(key) {
     emit(fields.filter(f => f._key !== key))
+    if (expandedKey === key) setExpandedKey(null)
   }
   function moveUp(idx) {
     if (idx === 0) return
@@ -151,55 +128,10 @@ export default function SessionFieldsEditor({
     emit(next)
   }
 
-  function setOption(key, i, val) {
-    const f = fields.find(x => x._key === key)
-    if (!f) return
-    const prev = (f.options || [])[i]
-    const opts = [...(f.options || [])]
-    opts[i] = val
-    const newMeta = prev !== val ? renameMetaKey(f.option_meta, prev, val) : f.option_meta
-    updateField(key, { options: opts, option_meta: newMeta })
-  }
-  function addOption(key) {
-    const f = fields.find(x => x._key === key)
-    if (!f) return
-    updateField(key, { options: [...(f.options || []), ''] })
-  }
-  function removeOption(key, i) {
-    const f = fields.find(x => x._key === key)
-    if (!f) return
-    const removed = (f.options || [])[i]
-    const next = (f.options || []).filter((_, j) => j !== i)
-    const newMeta = renameMetaKey(f.option_meta, removed, '')
-    commitField(key, { options: next, option_meta: newMeta })
-  }
-  function setOptionKind(key, opt, kind) {
-    const f = fields.find(x => x._key === key)
-    if (!f) return
-    commitField(key, { option_meta: patchMeta(f.option_meta, opt, kind) })
-  }
-  function setDashboardRole(key, role) {
-    commitField(key, { dashboard_role: role || null })
-  }
-  function togglePeriod(key, period) {
-    const f = fields.find(x => x._key === key)
-    if (!f) return
-    const cur = f.show_if_period || []
-    const next = cur.includes(period) ? cur.filter(p => p !== period) : [...cur, period]
-    commitField(key, { show_if_period: next })
-  }
-  function toggleSessionId(key, sessionId) {
-    const f = fields.find(x => x._key === key)
-    if (!f) return
-    const cur = f.show_if_session_ids || []
-    const next = cur.includes(sessionId) ? cur.filter(id => id !== sessionId) : [...cur, sessionId]
-    commitField(key, { show_if_session_ids: next })
-  }
-
   return (
-    <div className="mt-4 bg-emerald-50 rounded-xl border border-emerald-200 p-5">
-      <div className="flex items-center justify-between mb-3 gap-3">
-        <div>
+    <div className="mt-4 bg-emerald-50 rounded-xl border border-emerald-200 p-4 sm:p-5">
+      <div className="flex items-start justify-between mb-3 gap-3">
+        <div className="min-w-0">
           <p className="text-sm font-semibold text-emerald-800">{heading}</p>
           {description && <p className="text-xs text-gray-600 mt-0.5">{description}</p>}
         </div>
@@ -213,194 +145,31 @@ export default function SessionFieldsEditor({
       ) : (
         <div className="space-y-2">
           {fields.map((f, idx) => {
-            const periods = f.show_if_period || []
-            const allPeriods = periods.length === 0
-            const sessionIds = f.show_if_session_ids || []
-            const overriddenBySession = sessionIds.length > 0
-            const showParkingMeta =
-              f.dashboard_role === 'parking_kind' && f.field_type === 'radio'
+            const expanded = expandedKey === f._key
             return (
-              <div key={f._key} className="bg-white border border-emerald-200 rounded-lg p-3 space-y-2">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
-                  <div className="sm:col-span-3">
-                    <label className="block text-[10px] font-medium text-gray-500 mb-0.5">顯示名稱</label>
-                    <input
-                      value={f.field_label}
-                      onChange={e => {
-                        const label = e.target.value
-                        const patch = { field_label: label }
-                        if (!f.field_id && (!f.field_key || f.field_key === slugifyLabel(f.field_label))) {
-                          patch.field_key = slugifyLabel(label)
-                        }
-                        updateField(f._key, patch)
-                      }}
-                      onBlur={() => emit(fields)}
-                      placeholder="例：午齋"
-                      className="w-full border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-medium text-gray-500 mb-0.5">程式識別碼</label>
-                    <input
-                      value={f.field_key}
-                      onChange={e => updateField(f._key, { field_key: e.target.value })}
-                      onBlur={() => emit(fields)}
-                      placeholder="自動填入"
-                      className="w-full border border-gray-300 rounded px-2 py-1 text-sm text-gray-500 focus:outline-none focus:ring-1 focus:ring-emerald-400"
-                    />
-                  </div>
-                  <div className="sm:col-span-3">
-                    <label className="block text-[10px] font-medium text-gray-500 mb-0.5">類型</label>
-                    <select
-                      value={f.field_type}
-                      onChange={e => commitField(f._key, { field_type: e.target.value })}
-                      className="w-full border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400"
-                    >
-                      {FIELD_TYPE_OPTIONS.map(o => (
-                        <option key={o.value} value={o.value}>{o.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className={'sm:col-span-3' + (overriddenBySession ? ' opacity-40' : '')}>
-                    <label className="block text-[10px] font-medium text-gray-500 mb-0.5">
-                      顯示時段 <span className="text-gray-400">（不勾＝全部）</span>
-                    </label>
-                    <div className="flex gap-1 flex-wrap">
-                      {PERIOD_OPTIONS.map(p => {
-                        const on = periods.includes(p.value)
-                        return (
-                          <button
-                            key={p.value}
-                            type="button"
-                            disabled={overriddenBySession}
-                            onClick={() => togglePeriod(f._key, p.value)}
-                            title={overriddenBySession ? '已被下方「只在特定場次顯示」覆蓋，暫不生效' : undefined}
-                            className={'text-xs px-2 py-1 rounded border transition-colors ' + (
-                              on
-                                ? 'bg-emerald-100 border-emerald-400 text-emerald-800'
-                                : allPeriods
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                                  : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50'
-                            )}
-                          >
-                            {p.label}{on ? ' ✓' : ''}
-                          </button>
-                        )
-                      })}
-                    </div>
-                    {overriddenBySession && (
-                      <p className="text-[10px] text-amber-600 mt-0.5">已被場次指定覆蓋</p>
-                    )}
-                  </div>
-                  <div className="sm:col-span-1 flex sm:flex-col items-center sm:items-end gap-1 pt-4 sm:pt-1">
-                    <label className="flex items-center gap-1 text-xs text-gray-600 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={f.required ?? true}
-                        onChange={e => commitField(f._key, { required: e.target.checked })}
-                        className="accent-emerald-600"
-                      />
-                      必填
-                    </label>
-                    <div className="flex items-center gap-0.5">
-                      <button onClick={() => moveUp(idx)} disabled={idx === 0} title="上移"
-                        className="p-0.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs">▲</button>
-                      <button onClick={() => moveDown(idx)} disabled={idx === fields.length - 1} title="下移"
-                        className="p-0.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs">▼</button>
-                      <button onClick={() => removeField(f._key)} title="刪除此欄位"
-                        className="p-0.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-500 text-xs">✕</button>
-                    </div>
-                  </div>
-                </div>
-
-                {sessions.length > 0 && (
-                  <div className="pt-2 border-t border-emerald-100">
-                    <label className="block text-[10px] font-medium text-gray-500 mb-1">
-                      只在特定場次顯示 <span className="text-gray-400">（不選＝依上面時段規則）</span>
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {sessions.map(s => (
-                        <label
-                          key={s.session_id}
-                          className="flex items-center gap-1 text-xs bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5 cursor-pointer"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={sessionIds.includes(s.session_id)}
-                            onChange={() => toggleSessionId(f._key, s.session_id)}
-                            className="accent-emerald-600"
-                          />
-                          {sessionOptionLabel(s)}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
+              <div key={f._key} className={`bg-white border rounded-lg ${expanded ? 'border-emerald-400 shadow-sm' : 'border-emerald-200'}`}>
+                <SessionFieldSummaryRow
+                  index={idx}
+                  field={f}
+                  sessions={sessions}
+                  expanded={expanded}
+                  isFirst={idx === 0}
+                  isLast={idx === fields.length - 1}
+                  onToggle={() => setExpandedKey(k => (k === f._key ? null : f._key))}
+                  onMoveUp={() => moveUp(idx)}
+                  onMoveDown={() => moveDown(idx)}
+                />
+                {expanded && (
+                  <SessionFieldEditor
+                    field={f}
+                    fields={fields}
+                    sessions={sessions}
+                    updateField={updateField}
+                    commitField={commitField}
+                    emit={emit}
+                    onRemove={() => removeField(f._key)}
+                  />
                 )}
-
-                {f.field_type === 'radio' && (
-                  <div className="pl-2 border-l-2 border-emerald-200">
-                    <div className="text-[10px] font-medium text-gray-500 mb-1">
-                      選項
-                      {showParkingMeta && (
-                        <span className="text-emerald-600 font-normal ml-1">
-                          （右側下拉設定車種）
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5 items-center">
-                      {(f.options || []).map((opt, i) => (
-                        <div key={i} className="flex items-center gap-1 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
-                          <input
-                            value={opt}
-                            onChange={e => setOption(f._key, i, e.target.value)}
-                            onBlur={() => emit(fields)}
-                            placeholder={`選項 ${i + 1}`}
-                            className="bg-transparent text-xs w-20 focus:outline-none"
-                          />
-                          {showParkingMeta && (
-                            <select
-                              value={f.option_meta?.[opt] || ''}
-                              onChange={e => setOptionKind(f._key, opt, e.target.value)}
-                              className="bg-white border border-emerald-300 text-emerald-800 rounded text-[10px] py-0.5 px-0.5 focus:outline-none focus:ring-1 focus:ring-emerald-400"
-                              title="此選項代表哪種車輛"
-                            >
-                              {PARKING_KINDS.map(k => (
-                                <option key={k.value} value={k.value}>{k.label}</option>
-                              ))}
-                            </select>
-                          )}
-                          <button
-                            onClick={() => removeOption(f._key, i)}
-                            className="text-gray-300 hover:text-red-400 text-sm leading-none"
-                            title="刪除選項"
-                          >×</button>
-                        </div>
-                      ))}
-                      <button
-                        onClick={() => addOption(f._key)}
-                        className="text-xs text-emerald-700 hover:text-emerald-900 border border-dashed border-emerald-300 hover:border-emerald-500 px-2 py-0.5 rounded"
-                      >
-                        ＋ 選項
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="pt-2 border-t border-emerald-100 flex items-center gap-2 flex-wrap">
-                  <label className="text-[10px] font-medium text-gray-500 shrink-0">
-                    看板角色
-                    <span className="text-gray-400 font-normal ml-1">（不確定就留「不特化」）</span>
-                  </label>
-                  <select
-                    value={f.dashboard_role || ''}
-                    onChange={e => setDashboardRole(f._key, e.target.value)}
-                    className="border border-gray-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-emerald-400"
-                  >
-                    {DASHBOARD_ROLES.map(r => (
-                      <option key={r.value} value={r.value}>{r.label}</option>
-                    ))}
-                  </select>
-                </div>
               </div>
             )
           })}
@@ -408,43 +177,265 @@ export default function SessionFieldsEditor({
       )}
 
       <button
+        type="button"
         onClick={addField}
         className="mt-3 text-sm text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition-colors"
       >
-        ＋ 新增子欄位
+        ＋ 新增欄位
       </button>
     </div>
   )
 }
 
-/**
- * 儲存前清洗工具：把 _key 拿掉、選項 trim 並去空白。
- * EventSessionFieldsPanel 與 TemplatesPage 儲存前都用。
- */
-export function cleanSessionFieldsForSave(list) {
-  return (list || []).map(({ _key, field_id, ...f }) => ({
-    field_id, // 留著讓 update 端可辨識
-    ...f,
-    options: (f.options || []).map(o => (o || '').trim()).filter(Boolean),
-  }))
+/** 收起時的一行：▲▼、題號、題目、題型、必填、出現時機。點文字區展開／收起。 */
+function SessionFieldSummaryRow({ index, field, sessions, expanded, isFirst, isLast, onToggle, onMoveUp, onMoveDown }) {
+  const s = sessionFieldSummary(field, sessions)
+  return (
+    <div className={`flex items-center gap-2 px-2 py-2 ${expanded ? 'bg-emerald-50/60 border-b border-emerald-100 rounded-t-lg' : ''}`}>
+      <div className="flex flex-col shrink-0">
+        <button type="button" onClick={onMoveUp} disabled={isFirst} title="上移"
+          className="px-1 leading-none rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs">▲</button>
+        <button type="button" onClick={onMoveDown} disabled={isLast} title="下移"
+          className="px-1 leading-none rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs">▼</button>
+      </div>
+      <button type="button" onClick={onToggle} aria-expanded={expanded}
+        className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap text-left">
+        <span className="text-sm text-gray-400 w-5 text-right shrink-0">{index + 1}.</span>
+        <span className={`text-sm font-medium mr-1 ${field.field_label ? 'text-gray-800' : 'text-gray-400'}`}>
+          {field.field_label || '（還沒填欄位名稱）'}
+        </span>
+        <span className="text-xs px-2 py-0.5 rounded-full whitespace-nowrap bg-blue-50 text-blue-700 border border-blue-200">{s.typeLabel}</span>
+        {s.required && <span className="text-xs px-2 py-0.5 rounded-full whitespace-nowrap bg-red-50 text-red-600 border border-red-200">必填</span>}
+        {s.appearText && <span className="text-xs px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">{s.appearText}</span>}
+      </button>
+      <button type="button" onClick={onToggle} className="text-xs text-gray-400 shrink-0 px-1">{expanded ? '收起 ▲' : '編輯 ▼'}</button>
+    </div>
+  )
 }
 
-/**
- * 儲存前驗證（共用）。回傳 { ok: true } 或 { ok: false, msg }。
- */
-export function validateSessionFields(list) {
-  for (const f of list || []) {
-    if (!f.field_label?.trim()) return { ok: false, msg: '⚠️ 請填寫所有「顯示名稱」' }
-    if (!f.field_key?.trim())    return { ok: false, msg: '⚠️ 請填寫所有「程式識別碼」' }
+/** 展開後的編輯區。每個動作呼叫 updateField（只改畫面）或 commitField／emit（存檔）的時機，跟改版前一一對應。 */
+function SessionFieldEditor({ field: f, fields, sessions, updateField, commitField, emit, onRemove }) {
+  // 使用者在「這題在哪些場次出現？」自己選的方式；沒選過就依資料判斷（場次指定優先，跟前台規則一樣）
+  const [chosenMode, setChosenMode] = useState(null)
+  const periods = f.show_if_period || []
+  const sessionIds = f.show_if_session_ids || []
+  const mode = chosenMode ?? appearMode(f)
+  const canPickSessions = sessions.length > 0 || sessionIds.length > 0
+  const showParkingMeta = f.dashboard_role === 'parking_kind' && f.field_type === 'radio'
+
+  function setOption(i, val) {
+    const prev = (f.options || [])[i]
+    const opts = [...(f.options || [])]
+    opts[i] = val
+    const newMeta = prev !== val ? renameMetaKey(f.option_meta, prev, val) : f.option_meta
+    updateField(f._key, { options: opts, option_meta: newMeta })
   }
-  const badRadio = (list || []).find(
-    f => f.field_type === 'radio' && (f.options || []).filter(o => o?.trim()).length === 0
+  function addOption() {
+    updateField(f._key, { options: [...(f.options || []), ''] })
+  }
+  function removeOption(i) {
+    const removed = (f.options || [])[i]
+    commitField(f._key, {
+      options: (f.options || []).filter((_, j) => j !== i),
+      option_meta: renameMetaKey(f.option_meta, removed, ''),
+    })
+  }
+
+  // 切換出現方式：選「所有場次」才清掉兩種設定並存檔；選另外兩種只換畫面，等使用者真的點了時段／場次才存
+  function changeMode(next) {
+    setChosenMode(next)
+    if (next === 'all' && (periods.length > 0 || sessionIds.length > 0)) {
+      commitField(f._key, { show_if_period: [], show_if_session_ids: [] })
+    }
+  }
+  function togglePeriod(period) {
+    const next = periods.includes(period) ? periods.filter(p => p !== period) : [...periods, period]
+    const patch = { show_if_period: next }
+    // 使用者自己切到「只在某些時段」：場次指定會蓋過時段，所以這時才清掉場次指定
+    if (chosenMode === 'periods' && sessionIds.length > 0) patch.show_if_session_ids = []
+    commitField(f._key, patch)
+  }
+  function toggleSessionId(sessionId) {
+    const next = sessionIds.includes(sessionId) ? sessionIds.filter(id => id !== sessionId) : [...sessionIds, sessionId]
+    const patch = { show_if_session_ids: next }
+    // 使用者自己切到「只在某些場次」：這時才清掉用不到的時段設定（舊資料只打開看、點場次都不會清）
+    if (chosenMode === 'sessions' && periods.length > 0) patch.show_if_period = []
+    commitField(f._key, patch)
+  }
+
+  return (
+    <div className="p-3 sm:p-4 space-y-4">
+      <div>
+        <label className="block text-sm font-medium text-gray-600 mb-1">欄位名稱</label>
+        <input
+          value={f.field_label}
+          onChange={e => {
+            const label = e.target.value
+            const patch = { field_label: label }
+            if (!f.field_id && (!f.field_key || f.field_key === slugifyLabel(f.field_label))) {
+              patch.field_key = slugifyLabel(label)
+            }
+            updateField(f._key, patch)
+          }}
+          onBlur={() => emit(fields)}
+          placeholder="例：午齋"
+          className={inputCls}
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-600 mb-1">欄位類型</label>
+        <div className="grid grid-cols-3 gap-2 max-w-md">
+          {TYPE_CHOICES.map(c => {
+            const active = f.field_type === c.type
+            return (
+              <button
+                key={c.type}
+                type="button"
+                onClick={() => { if (!active) commitField(f._key, { field_type: c.type }) }}
+                className={`border rounded-lg px-2 py-1.5 text-left transition-colors ${
+                  active ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-gray-300 text-gray-700 hover:border-emerald-400'
+                }`}
+              >
+                <span className="block text-sm font-medium">{c.label}</span>
+                <span className={`block text-xs ${active ? 'text-emerald-100' : 'text-gray-400'}`}>{c.hint || ' '}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer w-fit">
+        <input
+          type="checkbox"
+          checked={f.required ?? true}
+          onChange={e => commitField(f._key, { required: e.target.checked })}
+          className="accent-emerald-600 w-4 h-4"
+        />
+        一定要填（必填）
+      </label>
+
+      {f.field_type === 'radio' && (
+        <div>
+          <label className="block text-sm font-medium text-gray-600 mb-1">選項</label>
+          <div className="space-y-2">
+            {(f.options || []).map((opt, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="text-xs text-gray-400 w-4 text-right">{i + 1}.</span>
+                <input
+                  value={opt}
+                  onChange={e => setOption(i, e.target.value)}
+                  onBlur={() => emit(fields)}
+                  placeholder={`選項 ${i + 1}`}
+                  className={`flex-1 min-w-0 ${inputCls}`}
+                />
+                <button type="button" onClick={() => removeOption(i)} title="刪除此選項"
+                  className="text-gray-300 hover:text-red-400 text-lg leading-none px-1">×</button>
+              </div>
+            ))}
+            <button type="button" onClick={addOption}
+              className="text-sm text-emerald-700 hover:text-emerald-900 border border-dashed border-emerald-300 hover:border-emerald-500 px-3 py-1 rounded">
+              ＋ 新增選項
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-purple-50/50 border border-purple-100 rounded-lg px-3 py-2.5 space-y-2">
+        <div className="flex items-center gap-2 flex-wrap text-sm text-gray-700">
+          <span>這個欄位在哪些場次出現？</span>
+          <select value={mode} onChange={e => changeMode(e.target.value)}
+            className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400">
+            <option value="all">所有場次</option>
+            <option value="periods">只在某些時段</option>
+            {canPickSessions && <option value="sessions">只在某些場次</option>}
+          </select>
+        </div>
+        {mode === 'periods' && (
+          <div className="flex gap-2 flex-wrap">
+            {PERIOD_OPTIONS.map(p => {
+              const on = periods.includes(p.value)
+              return (
+                <button key={p.value} type="button" onClick={() => togglePeriod(p.value)}
+                  className={'text-sm px-3 py-1 rounded-lg border transition-colors ' + (
+                    on ? 'bg-emerald-100 border-emerald-400 text-emerald-800' : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
+                  )}>
+                  {p.label}{on ? ' ✓' : ''}
+                </button>
+              )
+            })}
+          </div>
+        )}
+        {mode === 'sessions' && (
+          <div className="flex flex-wrap gap-2">
+            {sessions.map(s => (
+              <label key={s.session_id}
+                className="flex items-center gap-1 text-sm bg-white border border-emerald-200 rounded px-2 py-0.5 cursor-pointer">
+                <input type="checkbox" checked={sessionIds.includes(s.session_id)}
+                  onChange={() => toggleSessionId(s.session_id)} className="accent-emerald-600" />
+                {sessionOptionLabel(s)}
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <details className="border border-gray-200 rounded-lg">
+        <summary className="px-3 py-2 text-sm text-gray-500 cursor-pointer select-none">進階設定（一般不用動）</summary>
+        <div className="px-3 pb-3 pt-1 space-y-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">
+              欄位代號<span className="text-gray-400 font-normal ml-1">（自動填入，通常不需更改）</span>
+            </label>
+            <input
+              value={f.field_key}
+              onChange={e => updateField(f._key, { field_key: e.target.value })}
+              onBlur={() => emit(fields)}
+              placeholder="自動填入"
+              className={`sm:w-72 text-gray-500 ${inputCls}`}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">
+              看板統計用途<span className="text-gray-400 font-normal ml-1">（推動看板用；不確定就留「一般欄位」）</span>
+            </label>
+            <select
+              value={f.dashboard_role || ''}
+              onChange={e => commitField(f._key, { dashboard_role: e.target.value || null })}
+              className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400"
+            >
+              {DASHBOARD_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+            </select>
+          </div>
+          {showParkingMeta && (
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">每個選項代表的車種</label>
+              {(f.options || []).length === 0 && <p className="text-xs text-gray-400">先在上面新增選項</p>}
+              <div className="space-y-1.5 max-w-sm">
+                {(f.options || []).map((opt, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <span className="text-sm text-gray-700 flex-1 min-w-0 truncate">{opt || `選項 ${i + 1}`}</span>
+                    <select
+                      value={f.option_meta?.[opt] || ''}
+                      onChange={e => commitField(f._key, { option_meta: patchMeta(f.option_meta, opt, e.target.value) })}
+                      className="border border-emerald-200 bg-emerald-50 text-emerald-800 rounded px-1.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                    >
+                      {PARKING_KINDS.map(k => <option key={k.value} value={k.value}>{k.label}</option>)}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </details>
+
+      <div className="flex justify-end">
+        <button type="button" onClick={onRemove}
+          className="text-red-500 hover:text-red-700 hover:bg-red-50 text-sm px-3 py-1.5 rounded-lg border border-red-200 transition-colors">
+          🗑 刪除這個欄位
+        </button>
+      </div>
+    </div>
   )
-  if (badRadio) return { ok: false, msg: '⚠️ 「' + badRadio.field_label + '」是單選，請至少設定一個選項' }
-  const seen = new Set()
-  for (const f of (list || [])) {
-    if (seen.has(f.field_key)) return { ok: false, msg: '⚠️ 程式識別碼「' + f.field_key + '」重複，請修正' }
-    seen.add(f.field_key)
-  }
-  return { ok: true }
 }

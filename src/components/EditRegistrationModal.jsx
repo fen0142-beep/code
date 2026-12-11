@@ -70,17 +70,6 @@ export default function EditRegistrationModal({
     // 電話留白表示清除（跟姓名不同，電話是選填，不能像姓名一樣直接覆寫成空字串）
     if (isGuest && !trimmedGuestPhone) delete newAnswers.guest_phone
 
-    // 記錄異動（不阻斷主流程）
-    await logRegistrationChange({
-      registrationId: registration.registration_id,
-      eventId,
-      eventName: event?.name,
-      studentName: getDisplayName(registration),
-      changeType: 'modified',
-      oldAnswers,
-      newAnswers,
-    })
-
     const newDormitoryRoom = dormitoryRoom.trim()
     const { success, error } = await updateRegistration(
       registration.registration_id,
@@ -90,6 +79,19 @@ export default function EditRegistrationModal({
     )
     setSaving(false)
     if (!success) { alert(`儲存失敗：${error}`); return }
+
+    // 存檔成功後才記錄異動（存檔失敗不能留下假的「修改」紀錄，否則會誤觸排車異動提醒／LINE 通知）
+    await logRegistrationChange({
+      registrationId: registration.registration_id,
+      eventId,
+      eventName: event?.name,
+      studentName: getDisplayName(registration),
+      studentId: registration.student_id ?? null,
+      hostStudentId: registration.host_student_id ?? null,
+      changeType: 'modified',
+      oldAnswers,
+      newAnswers,
+    })
 
     // 重新載入異動紀錄，父層拿來更新視覺標示
     const { changes: newChanges } = await getEventChanges(eventId)
@@ -171,7 +173,7 @@ export default function EditRegistrationModal({
                     {s.dharma_name && <span className="text-gray-500 font-normal ml-2">{s.dharma_name}</span>}
                   </p>
                   {fieldsHere.length === 0 ? (
-                    <p className="text-xs text-gray-400">此場次無可編輯子欄位</p>
+                    <p className="text-xs text-gray-400">此場次沒有可編輯的子欄位</p>
                   ) : (
                     <DynamicForm
                       fields={fieldsHere}

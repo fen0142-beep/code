@@ -4,7 +4,12 @@ import AdminLayout from '../../components/AdminLayout'
 import { supabase, getAllEvents, createEvent, getMyEvents, saveEventFields, saveEventSessionFields, getRecurringTemplates, createRecurringTemplate, updateRecurringTemplate, deleteRecurringTemplate, createEventFromTemplate, getExistingTemplateDates, getVolunteers, syncAttendDatesField, syncTimeSlotFields } from '../../lib/supabase'
 import { DEFAULT_TEMPLATES } from '../../lib/defaultEventTemplates'
 import FieldRow from '../../components/FieldRow'
+import { useFieldListEditor } from '../../components/fields/useFieldListEditor'
 import { useAuth } from '../../lib/auth'
+import ArchivedEventsList from '../../components/events/ArchivedEventsList'
+import { isArchived } from '../../lib/eventRetention'
+import { normalizeDonorFlags, donorFlagClearedNote } from '../../lib/donors/donorPageMode'
+import DonorFlagCheckboxes from '../../components/events/DonorFlagCheckboxes'
 
 const STATUS_LABEL = { draft: '草稿', active: '進行中', closed: '已關閉' }
 const STATUS_COLOR = {
@@ -17,8 +22,10 @@ export default function EventsPage() {
   const navigate = useNavigate()
   const { isAdmin, user } = useAuth()
   const [events, setEvents] = useState([])
+  const [archivedEvents, setArchivedEvents] = useState([]) // 已封存活動（只在「已封存」分頁顯示）
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
+  const [donorFlagNote, setDonorFlagNote] = useState('') // 切換活動類型時自動取消勾選的提醒
   const [form, setForm] = useState({ name: '', date_start: '', date_end: '', location: '', status: 'active', event_type: 'mountain', is_dharma: false, has_donor_notify: false, multi_session: false, multi_day_transport: false, multi_slot_transport: false, show_on_activities: true })
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
@@ -49,6 +56,19 @@ export default function EventsPage() {
   const [editingTemplate, setEditingTemplate] = useState(null)
   const TMPL_DEFAULT = { name: '', prepend_date: true, frequency: 'weekly', day_of_week: 6, day_of_month: 1, location: '', location_tag: 'puyi', event_type: 'temple', walkin_mode: false, kiosk_open: true, offline_registration: false, show_on_activities: false, auto_create: false, fields: [], volunteer_ids: [] }
   const [templateForm, setTemplateForm] = useState(TMPL_DEFAULT)
+  // 定期活動範本的「預設報名題目」：一次展開一題、新增自動展開、拖曳排序（見 useFieldListEditor）
+  const tmplFieldList = useFieldListEditor(
+    templateForm.fields || [],
+    updater => setTemplateForm(f => ({
+      ...f,
+      fields: typeof updater === 'function' ? updater(f.fields || []) : updater,
+    })),
+    () => ({
+      field_key: '', field_label: '', field_type: 'radio',
+      options: [], show_if: null, required: true,
+      dashboard_role: null, option_meta: null,
+    }),
+  )
   const [savingTemplate, setSavingTemplate] = useState(false)
   const [deletingTemplate, setDeletingTemplate] = useState(null)
   // 區間手動產生
@@ -63,13 +83,14 @@ export default function EventsPage() {
     setLoading(true)
     if (isAdmin) {
       const [{ events }, { templates }, { volunteers: vols }] = await Promise.all([getAllEvents({ excludeCanary: true }), getRecurringTemplates(), getVolunteers()])
-      setEvents(events)
+      setEvents((events || []).filter(e => !isArchived(e)))
+      setArchivedEvents((events || []).filter(isArchived))
       setRecurringTemplates(templates || [])
       setVolunteers(vols || [])
     } else {
       // 義工只能看到師父指定的活動
       const { events } = await getMyEvents(user?.id)
-      setEvents(events)
+      setEvents((events || []).filter(e => !isArchived(e))) // 已封存的活動不給義工看
     }
     setLoading(false)
   }
@@ -79,9 +100,21 @@ export default function EventsPage() {
     if (!window.confirm(`確定要刪除選取的 ${selectedRecurring.size} 筆定期活動嗎？此動作無法復原。`)) return
     setDeletingRecurring(true)
     const ids = [...selectedRecurring]
-    const { error } = await supabase.from('events').delete().in('event_id', ids)
+    // 2026-12-07：有報名紀錄的定期活動不刪（與 deleteEvent 防呆一致），只刪 0 筆報名的
+    const { data: regRows, error: regErr } = await supabase
+      .from('registrations').select('event_id').in('event_id', ids)
+    if (regErr) { setDeletingRecurring(false); alert('無法確認報名紀錄，已取消刪除，請稍後再試。'); console.warn('[handleDeleteRecurring]', regErr.message); return }
+    const hasRegs = new Set((regRows || []).map(r => r.event_id))
+    const deletable = ids.filter(id => !hasRegs.has(id))
+    let error = null
+    if (deletable.length > 0) {
+      ({ error } = await supabase.from('events').delete().in('event_id', deletable))
+    }
     setDeletingRecurring(false)
-    if (error) { alert('刪除失敗：' + error.message); return }
+    if (error) { alert('刪除失敗，請稍後再試。'); console.warn('[handleDeleteRecurring]', error.message); return }
+    if (hasRegs.size > 0) {
+      alert(`已刪除 ${deletable.length} 筆。\n另有 ${hasRegs.size} 筆有報名紀錄，沒有刪除：報名個資會在活動結束 3 個月後自動清除；若不想在清單看到，可進入活動按「封存活動」。`)
+    }
     setSelectedRecurring(new Set())
     load()
   }
@@ -89,11 +122,13 @@ export default function EventsPage() {
   function openNewTemplate() {
     setEditingTemplate(null)
     setTemplateForm(TMPL_DEFAULT)
+    tmplFieldList.collapseAll()
     setShowTemplateModal(true)
   }
   function openEditTemplate(tmpl) {
     setEditingTemplate(tmpl)
     setTemplateForm({ ...TMPL_DEFAULT, ...tmpl })
+    tmplFieldList.collapseAll()
     setShowTemplateModal(true)
   }
   async function handleSaveTemplate(e) {
@@ -201,6 +236,8 @@ export default function EventsPage() {
   async function handleCreate(e) {
     e.preventDefault()
     setFormError('')
+    // 依活動類型清掉另一種功德主勾選
+    const donorFlags = normalizeDonorFlags({ event_type: form.event_type, is_dharma: form.is_dharma, has_donor_notify: form.has_donor_notify })
     setSaving(true)
 
     const { event, error } = await createEvent({
@@ -210,8 +247,8 @@ export default function EventsPage() {
       location: form.location,
       status: form.status,
       event_type: form.event_type,
-      is_dharma: form.is_dharma,
-      has_donor_notify: form.has_donor_notify,
+      is_dharma: donorFlags.is_dharma,
+      has_donor_notify: donorFlags.has_donor_notify,
       multi_session: form.multi_session,
       multi_day_transport: form.multi_day_transport,
       multi_slot_transport: form.multi_slot_transport,
@@ -233,6 +270,7 @@ export default function EventsPage() {
     }
 
     setShowForm(false)
+    setDonorFlagNote('')
     setForm({ name: '', date_start: '', date_end: '', location: '', status: 'draft', event_type: 'mountain', is_dharma: false, has_donor_notify: false, multi_session: false, multi_day_transport: false, multi_slot_transport: false, show_on_activities: true })
     navigate(`/admin/events/${event.event_id}`)
   }
@@ -366,7 +404,7 @@ export default function EventsPage() {
         location: tmpl.location,
         location_tag: tmpl.location_tag,
         event_type: tmpl.event_type,
-        is_dharma: tmpl.is_dharma,
+        is_dharma: normalizeDonorFlags({ event_type: tmpl.event_type, is_dharma: tmpl.is_dharma }).is_dharma,
         multi_session: tmpl.multi_session,
         multi_day_transport: tmpl.multi_day_transport || false,
         multi_slot_transport: tmpl.multi_slot_transport || false,
@@ -408,7 +446,7 @@ export default function EventsPage() {
         location: tmpl.location,
         location_tag: tmpl.location_tag,
         event_type: tmpl.event_type,
-        is_dharma: tmpl.is_dharma,
+        is_dharma: normalizeDonorFlags({ event_type: tmpl.event_type, is_dharma: tmpl.is_dharma }).is_dharma,
         multi_session: tmpl.multi_session,
         multi_day_transport: tmpl.multi_day_transport || false,
         multi_slot_transport: tmpl.multi_slot_transport || false,
@@ -507,7 +545,11 @@ export default function EventsPage() {
               <label className="block text-sm font-medium text-gray-600 mb-1">活動類型 *</label>
               <select
                 value={form.event_type}
-                onChange={e => setForm(f => ({ ...f, event_type: e.target.value }))}
+                onChange={e => {
+                  const v = e.target.value
+                  setDonorFlagNote(donorFlagClearedNote(form, normalizeDonorFlags({ ...form, event_type: v })))
+                  setForm(f => normalizeDonorFlags({ ...f, event_type: v }))
+                }}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
               >
                 <option value="mountain">外出活動（看板顯示交通資訊）</option>
@@ -526,29 +568,7 @@ export default function EventsPage() {
                 <option value="closed">已關閉</option>
               </select>
             </div>
-            <div className="sm:col-span-2">
-              <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={form.is_dharma}
-                  onChange={e => setForm(f => ({ ...f, is_dharma: e.target.checked }))}
-                  className="w-4 h-4 accent-amber-600"
-                />
-                此為精舍法會活動（勾選後可設定法會報到時，出現功德主相關資訊）
-              </label>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={form.has_donor_notify}
-                  onChange={e => setForm(f => ({ ...f, has_donor_notify: e.target.checked }))}
-                  className="w-4 h-4 accent-purple-600"
-                />
-                此活動含功德主通知
-                <span className="text-xs text-gray-500 ml-1">（回山等外出活動勾選，可在活動當天用 LINE 發送車次／合影波次／午齋桌次給功德主）</span>
-              </label>
-            </div>
+            <DonorFlagCheckboxes form={form} setForm={setForm} note={donorFlagNote} />
             <div className="sm:col-span-2">
               <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
                 <input
@@ -626,6 +646,7 @@ export default function EventsPage() {
           puyi:     nonRecurring.filter(e => e.location_tag === 'puyi'),
           recurring: events.filter(e => e.is_recurring),
           other:    nonRecurring.filter(e => !e.location_tag || (e.location_tag !== 'zhongtai' && e.location_tag !== 'puyi')),
+          archived: archivedEvents,
         }
         return (
           <div className="flex gap-1 mb-0 border-b border-gray-200">
@@ -634,6 +655,7 @@ export default function EventsPage() {
               { key: 'puyi',     label: '精舍', color: 'text-amber-700' },
               { key: 'recurring',label: '定期', color: 'text-teal-700' },
               { key: 'other',    label: '其他', color: 'text-gray-600' },
+              ...(isAdmin ? [{ key: 'archived', label: '已封存', color: 'text-gray-500' }] : []),
             ].map(tab => (
               <button
                 key={tab.key}
@@ -655,7 +677,7 @@ export default function EventsPage() {
       })()}
 
       {/* 子頁籤：時間分類（定期除外） */}
-      {!loading && activeTab !== 'recurring' && (
+      {!loading && activeTab !== 'recurring' && activeTab !== 'archived' && (
         <div className="flex gap-1 mb-4 bg-gray-50 px-3 pt-2 pb-0 border-b border-gray-200">
           {[
             { key: 'ongoing', label: '進行中' },
@@ -679,6 +701,8 @@ export default function EventsPage() {
       {/* 活動列表 */}
       {loading ? (
         <p className="text-gray-400 text-sm py-8 text-center">載入中…</p>
+      ) : activeTab === 'archived' ? (
+        <ArchivedEventsList events={archivedEvents} onChanged={load} />
       ) : events.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <p className="text-4xl mb-3">📋</p>
@@ -1223,7 +1247,7 @@ export default function EventsPage() {
               {/* 義工存取設定 */}
               {volunteers.length > 0 && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">👤 義工存取設定</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">👤 開放義工帳號</label>
                   <p className="text-xs text-gray-400 mb-2">勾選的義工，每次自動建立活動後即可直接登入後台協助刷卡。</p>
                   <div className="space-y-1 border border-gray-200 rounded-lg px-3 py-2 max-h-32 overflow-y-auto">
                     {volunteers.map(v => (
@@ -1252,7 +1276,7 @@ export default function EventsPage() {
               {/* 預設動態欄位 */}
               <details className="border border-gray-200 rounded-lg overflow-hidden">
                 <summary className="flex items-center justify-between px-3 py-2.5 bg-gray-50 cursor-pointer text-sm font-medium text-gray-700 select-none">
-                  <span>📋 預設動態欄位（{(templateForm.fields || []).length} 個）</span>
+                  <span>📋 預設報名欄位（{(templateForm.fields || []).length} 個）</span>
                   <span className="text-gray-400 text-xs">點開設定</span>
                 </summary>
                 <div className="px-3 py-3 space-y-2">
@@ -1262,26 +1286,12 @@ export default function EventsPage() {
                       key={i}
                       field={field}
                       allFields={templateForm.fields}
-                      onChange={updated => setTemplateForm(f => ({
-                        ...f,
-                        fields: f.fields.map((x, j) => j === i ? updated : x)
-                      }))}
-                      onRemove={() => setTemplateForm(f => ({
-                        ...f,
-                        fields: f.fields.filter((_, j) => j !== i)
-                      }))}
+                      {...tmplFieldList.rowProps(i)}
                     />
                   ))}
                   <button
                     type="button"
-                    onClick={() => setTemplateForm(f => ({
-                      ...f,
-                      fields: [...(f.fields || []), {
-                        field_key: '', field_label: '', field_type: 'radio',
-                        options: [], show_if: null, required: true,
-                        dashboard_role: null, option_meta: null,
-                      }]
-                    }))}
+                    onClick={tmplFieldList.addField}
                     className="text-sm text-teal-600 hover:text-teal-800 font-medium px-2 py-1 border border-dashed border-teal-300 rounded-lg w-full transition-colors">
                     ＋ 新增欄位
                   </button>

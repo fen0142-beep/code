@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
-import { getAllEvents, listEventDonorsForDayOf, updateEventDonorsDayOf } from '../../lib/supabase'
-import { buildDonorMessage, buildTableRosterMessage, sendDonorNotifications } from '../../lib/donorNotify'
+import { getAllEvents, listEventDonorsForDayOf, updateEventDonorsDayOf, listEventDonorFields } from '../../lib/supabase'
+import { buildDonorMessage, buildExtraFieldLines, buildTableRosterMessage, sendDonorNotifications } from '../../lib/donorNotify'
 
 function eventDateLabel(ev) {
   if (!ev?.date_start) return ''
@@ -20,6 +20,7 @@ export default function DonorDayOfPage() {
   const { id } = useParams()
   const [event, setEvent] = useState(null)
   const [donors, setDonors] = useState([])
+  const [fields, setFields] = useState([]) // 功德主欄位設定（自訂欄位帶進 LINE 訊息用）
   const [loading, setLoading] = useState(true)
 
   // 每人是否勾選發送（預設：已綁定 LINE 的人預設勾選）
@@ -37,10 +38,12 @@ export default function DonorDayOfPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const [{ events }, { donors: d }] = await Promise.all([
+    const [{ events }, { donors: d }, fieldsRes] = await Promise.all([
       getAllEvents({ excludeCanary: true }),
       listEventDonorsForDayOf(id),
+      listEventDonorFields(id),
     ])
+    setFields(fieldsRes?.fields || [])
     const ev = (events || []).find(e => e.event_id === id)
     setEvent(ev || null)
     setDonors(d || [])
@@ -127,6 +130,7 @@ export default function DonorDayOfPage() {
           photoWave: d.answers?.photo_wave,
           lunchTable: table,
           note: combineNote(d.answers?.donor_note, commonNote),
+          extraFields: buildExtraFieldLines(fields, d.answers),
         })
         items.push({ donor_id: d.donor_id, student_id: d.student_id, name: d.name, message_text: personalMsg })
 

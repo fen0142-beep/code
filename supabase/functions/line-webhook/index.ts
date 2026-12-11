@@ -3,7 +3,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+// 金鑰遷移：優先讀新式 secret（後台 Secrets 自訂 EDGE_SECRET_KEY），沒有就退回舊 service_role；刪掉 EDGE_SECRET_KEY 即可退回原狀
+const SUPABASE_SERVICE_ROLE_KEY = (Deno.env.get('EDGE_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))!
 const LINE_CHANNEL_ACCESS_TOKEN = Deno.env.get('LINE_CHANNEL_ACCESS_TOKEN')!
 const LINE_CHANNEL_SECRET = Deno.env.get('LINE_CHANNEL_SECRET')!
 
@@ -42,14 +43,25 @@ async function replyMessage(replyToken: string, text: string) {
   }
 }
 
-// 學員手動輸入學員編號完成綁定：純數字才查表，查無/非數字都回同一句提示；查到就直接覆蓋 line_user_id
+// 學員手動輸入學員編號完成綁定：先 normalize（去空白、全形轉半形、轉大寫），
+// 符合「純數字」或「一個英文字母＋數字」（非在籍學員自動編號，例 A115001）才查表，
+// 查無/格式不符都回同一句提示；查到就直接覆蓋 line_user_id
+// （normalize 規則與前端 src/lib/studentIdHelpers.js 的 normalizeStudentId 相同）
+function normalizeStudentId(raw: string): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+}
+
 async function handleTextMessage(db: ReturnType<typeof createClient>, event: any) {
   const replyToken = event.replyToken
   const userId = event.source?.userId
-  const text = String(event.message?.text ?? '').trim()
+  const text = normalizeStudentId(String(event.message?.text ?? ''))
   if (!replyToken || !userId) return
 
-  if (!/^\d+$/.test(text)) {
+  if (!/^[A-Z]?\d+$/.test(text)) {
     await replyMessage(replyToken, NOT_FOUND_TEXT)
     return
   }

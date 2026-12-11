@@ -23,7 +23,7 @@ export default function ChoreArrangementPage() {
 
   useEffect(() => {
     getAllEvents({ excludeCanary: true }).then(({ events }) => {
-      setEvents((events || []).filter(ev => ev.is_chore_event && ev.status === 'active'))
+      setEvents((events || []).filter(ev => ev.is_chore_event && ev.status === 'active' && !ev.archived_at))
       setLoading(false)
     })
   }, [])

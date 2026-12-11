@@ -14,12 +14,17 @@ import {
   kioskCancelRegistration,
   logRegistrationChange,
   submitFriendRegistration,
+  getLeaderOverview,
 } from '../lib/supabase'
 import DynamicForm from '../components/DynamicForm'
 import CameraScanner from '../components/CameraScanner'
 import StudentApprovalNote, { ApprovalRejectedChip, isApprovalRejected } from '../components/approval/StudentApprovalNote'
 import { isDriverFromAnswers } from '../lib/registrationHelpers'
 import { getVisibleRequiredFields } from '../lib/attendDateHelpers'
+import ManualIdInput from '../components/kiosk/ManualIdInput'
+import LeaderClassPanel from '../components/kiosk/LeaderClassPanel'
+import { normalizeScanInput } from '../lib/studentIdHelpers'
+
 
 // ── QR 小卡（代報親友報到用）──────────────────────────────
 // 把 DOM 中的 <svg> 載成 <img> 物件（內部用，給 canvas drawImage）
@@ -263,7 +268,7 @@ function isAnswerFilled(field, value) {
   return String(value).trim() !== ''
 }
 
-const OVERVIEW_IDLE_SECONDS = 30   // 總覽畫面閒置幾秒後自動返回
+const OVERVIEW_IDLE_SECONDS = 120  // 總覽畫面閒置幾秒後自動返回（2026-12-05 由 30 秒改為 2 分鐘）
 const FORM_IDLE_SECONDS = 300      // 填表畫面閒置幾秒後自動返回（長者填表需要較多時間）
 const SUCCESS_SECONDS = 3          // 報名成功提示停留秒數
 
@@ -282,6 +287,9 @@ export default function KioskPage() {
   // 對外公開排車資訊：{ eventId: { up?: {car_name,car_type,display}, down?: {...} } }
   // 只有 event.show_transport_to_public=true 且學員已被排入車輛時才會有值
   const [carAssignments, setCarAssignments] = useState({})
+  // 我負責的班級（班長／學長）：另外查、不等它；leaderSidRef 記目前刷卡者，用來丟掉過時的結果
+  const [leaderOverview, setLeaderOverview] = useState(null)
+  const leaderSidRef = useRef('')
 
   // 填表狀態（選擇某場活動後）
   const [selectedItem, setSelectedItem] = useState(null) // { event, fields }
@@ -390,10 +398,19 @@ export default function KioskPage() {
   // ── 刷卡後查詢 ────────────────────────────────────────────
   // opts.manual：true 表示是「手動輸入學員編號」觸發的查詢（而非刷卡／掃 QR），
   // 查無此人時要顯示不同的提示文案（提醒可能是打錯字）。
-  async function handleScan(code, opts = {}) {
+  async function handleScan(rawCode, opts = {}) {
     const { manual = false } = opts
+    // 小寫、空白、全形都先正規化（學員編號可能是字母開頭，例 A115001）；報名 QR 的 UUID 原樣保留
+    const code = normalizeScanInput(rawCode)
+    if (!code) return
     setPhase('loading')
     const eventIds = eventItems.map(i => i.event.event_id)
+    // 幹部區：不 await、不放進 Promise.all，失敗靜默；回來時已換人或回首頁就丟掉
+    setLeaderOverview(null); leaderSidRef.current = code
+    getLeaderOverview(code).then(({ data, error }) => {
+      if (error) console.warn('[我負責的班級] 讀取失敗：', error)
+      else if (leaderSidRef.current === code) setLeaderOverview(data)
+    }).catch(e => console.warn('[我負責的班級] 讀取失敗：', e))
 
     // 學員資料、報名狀態、代報親友三項並行查詢，減少等待時間
     const [studentResult, statusResult, friendResult] = await Promise.all([
@@ -633,6 +650,7 @@ export default function KioskPage() {
           registrationId: currentReg.registration_id,
           eventId: event.event_id, eventName: event.name,
           studentName: student.name,
+          studentId: student.student_id, hostStudentId: null,
           changeType: 'modified', oldAnswers, newAnswers: sessionsAnswer,
         })
       }
@@ -643,6 +661,7 @@ export default function KioskPage() {
           registrationId: newRegId,
           eventId: event.event_id, eventName: event.name,
           studentName: student.name,
+          studentId: student.student_id, hostStudentId: null,
           changeType: 'created', oldAnswers: null, newAnswers: sessionsAnswer,
         })
       }
@@ -685,6 +704,8 @@ export default function KioskPage() {
       eventId: fr.event_id,
       eventName: eventItem?.event.name ?? '',
       studentName: `${fr.answers?.guest_name || '訪客'}（${student?.name ?? ''} 親友）`,
+      studentId: null,
+      hostStudentId: fr.host_student_id ?? student?.student_id ?? null,
       changeType: 'cancelled',
       oldAnswers: fr.answers ?? null,
       newAnswers: null,
@@ -841,7 +862,8 @@ export default function KioskPage() {
     }
     logRegistrationChange({
       registrationId, eventId: event.event_id, eventName: event.name,
-      studentName: `${name}(${student.name} 親友)`,
+      studentName: `${name}（${student.name} 親友）`,
+      studentId: null, hostStudentId: student.student_id,
       changeType: 'created', oldAnswers: null,
       newAnswers: friendAnswersForLog,
     })
@@ -899,10 +921,19 @@ export default function KioskPage() {
         ...(phone ? { guest_phone: phone } : {}),
         ...friendAnswers,
       }
+      const oldFr = friendRegistrations.find(fr => fr.registration_id === editingFriendRegId)
+      const oldAnswers = oldFr ? { ...oldFr.answers } : null
       const { success, error } = await kioskUpdateRegistration(editingFriendRegId, newAnswers, friendIsDriver)
       if (!success) {
         setPhase('friend_form'); setErrorMsg(error || '送出失敗'); startFormTimer(); return
       }
+      // 寫異動紀錄（排車異動提醒、LINE 異動通知都看這裡；不 await，不阻斷流程）
+      logRegistrationChange({
+        registrationId: editingFriendRegId, eventId: event.event_id, eventName: event.name,
+        studentName: `${name}（${student.name} 親友）`,
+        studentId: null, hostStudentId: student.student_id,
+        changeType: 'modified', oldAnswers, newAnswers,
+      })
       // 更新本地 friendRegistrations
       setFriendRegistrations(prev => prev.map(fr =>
         fr.registration_id === editingFriendRegId ? { ...fr, answers: newAnswers } : fr
@@ -934,6 +965,7 @@ export default function KioskPage() {
     logRegistrationChange({
       registrationId, eventId: event.event_id, eventName: event.name,
       studentName: `${name}（${student.name} 親友）`,
+      studentId: null, hostStudentId: student.student_id,
       changeType: 'created', oldAnswers: null,
       newAnswers: friendAnswersForLog,
     })
@@ -996,6 +1028,8 @@ export default function KioskPage() {
       eventId,
       eventName: eventItem?.event.name ?? '',
       studentName: student?.name ?? '',
+      studentId: student?.student_id ?? null,
+      hostStudentId: null,
       changeType: 'cancelled',
       oldAnswers: reg.answers ?? null,
       newAnswers: null,
@@ -1035,6 +1069,8 @@ export default function KioskPage() {
           eventId: event.event_id,
           eventName: event.name,
           studentName: student.name,
+          studentId: student.student_id,
+          hostStudentId: null,
           changeType: 'modified',
           oldAnswers,
           newAnswers: answers,
@@ -1048,6 +1084,8 @@ export default function KioskPage() {
           eventId: event.event_id,
           eventName: event.name,
           studentName: student.name,
+          studentId: student.student_id,
+          hostStudentId: null,
           changeType: 'created',
           oldAnswers: null,
           newAnswers: answers,
@@ -1119,6 +1157,7 @@ export default function KioskPage() {
     setSessionFieldsState([])
     setSessionSelections({})
     setSessionSubAnswers({})
+    setLeaderOverview(null); leaderSidRef.current = ''
     setPhase(eventItems.length ? 'idle' : 'no_event')
   }
 
@@ -1186,6 +1225,7 @@ export default function KioskPage() {
             onEditFriend={handleEditFriend}
             onStartFriendFlow={handleStartFriendFlow}
             onDone={reset}
+            leaderPanel={<LeaderClassPanel overview={leaderOverview} onToggle={startIdleTimer} />}
           />
         )}
 
@@ -1309,38 +1349,6 @@ function IdleScreen({ onOpenCamera, onScanImage, onManualSubmit }) {
   const fileInputRef = useRef(null)
   const [scanning, setScanning] = useState(false)
   const [imgError, setImgError] = useState('')
-
-  // 2026-08-30：手動輸入學員編號（沒帶卡、或卡片刷不出來時的備援入口）
-  // 效果等同刷卡／掃 QR，只是用打字取代掃描。
-  const [manualOpen, setManualOpen] = useState(false)
-  const [manualValue, setManualValue] = useState('')
-  const manualInputRef = useRef(null)
-
-  function openManual() {
-    setManualOpen(true)
-    setTimeout(() => manualInputRef.current?.focus(), 50)
-  }
-
-  function closeManual() {
-    setManualOpen(false)
-    setManualValue('')
-  }
-
-  function handleManualChange(e) {
-    // 學員編號目前都是純數字，限制輸入避免手滑打到英文或符號
-    setManualValue(e.target.value.replace(/\D/g, ''))
-  }
-
-  function submitManual() {
-    const v = manualValue.trim()
-    if (!v) return
-    onManualSubmit(v)
-    closeManual()
-  }
-
-  function handleManualKeyDown(e) {
-    if (e.key === 'Enter') submitManual()
-  }
 
   async function handleFileChange(e) {
     const file = e.target.files?.[0]
@@ -1488,55 +1496,7 @@ function IdleScreen({ onOpenCamera, onScanImage, onManualSubmit }) {
         )}
 
         {/* 2026-08-30：手動輸入學員編號（沒帶卡／刷不出來時的備援入口，前台學員自己也能用） */}
-        {!manualOpen ? (
-          <button
-            onClick={openManual}
-            className="flex items-center gap-4 w-full px-6 py-4 rounded-2xl font-semibold shadow-sm active:scale-95 transition-transform"
-            style={{backgroundColor:'white', border:'2px solid #C9A96E', color:'#2E0E1F'}}
-          >
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2E0E1F" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="2" y="6" width="20" height="12" rx="2"/>
-              <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h12"/>
-            </svg>
-            <span className="text-kiosk-base">手動輸入學員編號</span>
-          </button>
-        ) : (
-          <div
-            className="w-full rounded-2xl p-4 flex flex-col gap-3"
-            style={{backgroundColor:'white', border:'2px solid #C9A96E'}}
-          >
-            <p className="text-kiosk-sm font-bold text-left" style={{color:'#2E0E1F'}}>手動輸入學員編號</p>
-            <input
-              ref={manualInputRef}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={manualValue}
-              onChange={handleManualChange}
-              onKeyDown={handleManualKeyDown}
-              placeholder="例如 105018901"
-              className="w-full text-center font-mono text-kiosk-lg tracking-widest rounded-xl px-3 py-3 border-2 focus:outline-none"
-              style={{borderColor:'#e5ddd0', color:'#2E0E1F', backgroundColor:'#FBF8F2'}}
-            />
-            <div className="flex gap-3">
-              <button
-                onClick={closeManual}
-                className="flex-1 py-3 rounded-xl font-semibold text-kiosk-sm"
-                style={{backgroundColor:'#f2efe8', color:'#6b7280'}}
-              >
-                返回
-              </button>
-              <button
-                onClick={submitManual}
-                disabled={manualValue.trim().length === 0}
-                className="flex-1 py-3 rounded-xl font-semibold text-kiosk-sm text-white disabled:opacity-40"
-                style={{backgroundColor:'#2E0E1F'}}
-              >
-                確認
-              </button>
-            </div>
-          </div>
-        )}
+        <ManualIdInput onSubmit={onManualSubmit} />
       </div>
     </div>
   )
@@ -1596,7 +1556,7 @@ function OverviewScreen({
   showSuccess, successEventName,
   cancellingEventId, errorMsg, onSelectEvent, onRequestCancel, onConfirmCancel,
   cancellingFriendRegId, onRequestCancelFriend, onCancelFriend,
-  onEditFriend, onStartFriendFlow, onDone,
+  onEditFriend, onStartFriendFlow, onDone, leaderPanel = null,
 }) {
   // 把代報親友依活動分組（同一場活動的親友列在一起）
   const friendsByEvent = friendRegistrations.reduce((acc, fr) => {
@@ -2085,6 +2045,9 @@ function OverviewScreen({
         )
       })()}
 
+      {/* 我負責的班級（班長／學長才有；見 components/kiosk/LeaderClassPanel.jsx） */}
+      {leaderPanel}
+
       {/* 完成按鈕 */}
       <button
         onClick={onDone}
@@ -2092,7 +2055,7 @@ function OverviewScreen({
       >
         完成，返回首頁
       </button>
-      <p className="text-center text-kiosk-sm text-gray-400 mt-3">{OVERVIEW_IDLE_SECONDS} 秒無操作自動返回</p>
+      <p className="text-center text-kiosk-sm text-gray-400 mt-3">{OVERVIEW_IDLE_SECONDS / 60} 分鐘無操作自動返回</p>
 
       {/* 代報親友 QR 小卡 Modal */}
       <FriendQRModal friend={viewingFriend} onClose={() => setViewingFriend(null)} />

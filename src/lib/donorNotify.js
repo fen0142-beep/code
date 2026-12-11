@@ -1,26 +1,8 @@
 // 功德主通知：組訊息文字 + 呼叫 send-donor-notification Edge Function
 import { supabase } from './supabase'
 
-/**
- * 組出單一功德主會收到的個人通知訊息文字
- * 車次／合影波次／午齋桌次任一沒有值就整行省略；備註沒有就整段（含標題）省略
- */
-export function buildDonorMessage({ eventName, eventDateLabel, donorName, carName, photoWave, lunchTable, note }) {
-  const header = `【${eventName}通知】${eventDateLabel ? `${eventDateLabel} ` : ''}${eventName}\n${donorName} 您好`
-
-  const infoLines = []
-  if (carName) infoLines.push(`🚌 車次：${carName}`)
-  if (photoWave) infoLines.push(`📷 合影波次：${photoWave}`)
-  if (lunchTable) infoLines.push(`🍱 午齋桌次：${lunchTable}`)
-
-  const parts = [header]
-  if (infoLines.length > 0) parts.push(infoLines.join('\n'))
-
-  const noteText = (note ?? '').trim()
-  if (noteText) parts.push(`【重要備註】\n${noteText}`)
-
-  return parts.join('\n\n')
-}
+// 個人通知組字（純函式）放在 donors/donorMessage.js，這裡轉出，既有 import 不用改
+export { buildDonorMessage, buildExtraFieldLines } from './donors/donorMessage'
 
 /**
  * 桌長專屬：全桌名單（含桌長自己）

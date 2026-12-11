@@ -129,8 +129,8 @@ export default function VolunteerGroupImportPanel({ eventId, registrations, onIm
     <div className="bg-white rounded-xl border border-gray-200 p-5">
       <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
         <div>
-          <h3 className="font-bold text-gray-800">🛠 義工組別修正</h3>
-          <p className="text-xs text-gray-500 mt-0.5">上傳「報到總表」PDF，比對後寫入 answers.volunteer_group（原始值，不限預設選項）</p>
+          <h3 className="font-bold text-gray-800">🛠 義工組別匯入</h3>
+          <p className="text-xs text-gray-500 mt-0.5">上傳山上寄回的報到總表 PDF，系統會依姓名把義工組別改成山上分配的組別。</p>
         </div>
         <label className="shrink-0 inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg cursor-pointer transition-colors">
           {parsing ? '解析中…' : '📄 上傳報到總表 PDF'}

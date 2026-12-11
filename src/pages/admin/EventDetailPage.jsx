@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
-import FieldRow from '../../components/FieldRow'
+import EventFieldsTab from '../../components/fields/EventFieldsTab'
 import { useAuth } from '../../lib/auth'
+import { getDonorPageMode, normalizeDonorFlags } from '../../lib/donors/donorPageMode'
 import {
   getAllEvents,
   updateEvent,
@@ -43,6 +44,7 @@ import GuestRegistrationModal from '../../components/GuestRegistrationModal'
 import StudentRegistrationModal from '../../components/StudentRegistrationModal'
 import QrCodeModal from '../../components/QrCodeModal'
 import BatchPrintModal from '../../components/BatchPrintModal'
+import { purgedNoticeText } from '../../lib/eventRetention'
 
 import {
   STATUS_LABEL, formatFieldValue, getDisplayName,
@@ -56,15 +58,19 @@ import {
 } from '../../lib/eventDetailHelpers'
 import ImagePositionEditor from '../../components/ImagePositionEditor'
 import EventInfoTab from '../../components/EventInfoTab'
+import { targetFieldsToForm, parseTargetFields } from '../../lib/eventTargetFields'
 import { isoToTaipeiInput, taipeiInputToIso, isTaipeiInputPast } from '../../lib/autoLockTime'
 import EventRegistrationsTab from '../../components/EventRegistrationsTab'
 import MountainDataTab from '../../components/MountainDataTab'
+import CtisExportTab from '../../components/ctis/CtisExportTab'
 
 // ── 主頁面 ─────────────────────────────────────────────────
 export default function EventDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { isAdmin } = useAuth()
+  const location = useLocation()
+  const copyInfo = location.state?.copiedFrom ? location.state : null // 剛從「複製成新年度活動」建立
 
   const [event, setEvent] = useState(null)
   const [fields, setFields] = useState([])
@@ -74,6 +80,10 @@ export default function EventDetailPage() {
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState('')
   const [form, setForm] = useState({})
+  // 活動設定「有修改未儲存」的比對快照：載入後、儲存成功後各記一次
+  const [savedForm, setSavedForm] = useState(null)
+  const [savedVolunteerIds, setSavedVolunteerIds] = useState(null)
+  const [eventNames, setEventNames] = useState(() => new Map()) // 去年對照活動的名稱（摘要用）
   const [locking, setLocking] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
@@ -186,22 +196,8 @@ export default function EventDetailPage() {
     }
   }
 
-  // 欄位拖曳排序
-  const [dragIndex, setDragIndex] = useState(null)
-  const [dragOverIndex, setDragOverIndex] = useState(null)
-
   // 模板（從 Supabase 動態讀取）
   const [templates, setTemplates] = useState([])
-
-  function handleFieldDrop(toIndex) {
-    if (dragIndex === null || dragIndex === toIndex) { setDragIndex(null); return }
-    const next = [...fields]
-    const [moved] = next.splice(dragIndex, 1)
-    next.splice(toIndex, 0, moved)
-    setFields(next)
-    setDragIndex(null)
-    setDragOverIndex(null)
-  }
 
   // 訪客報名 modal
   const [guestModal, setGuestModal] = useState(false)
@@ -241,7 +237,9 @@ export default function EventDetailPage() {
     setEvent(ev)
     setVolunteers(v || [])
     setEventVolunteerIds(new Set(va || []))
-    setForm({
+    setSavedVolunteerIds(new Set(va || []))
+    setEventNames(new Map((events || []).map(e => [e.event_id, e.name])))
+    const loadedForm = {
       name: ev.name,
       date_start: ev.date_start ?? '',
       date_end: ev.date_end ?? '',
@@ -278,7 +276,10 @@ export default function EventDetailPage() {
       description: ev.description ?? '',
       volunteer_open: !!ev.volunteer_open,
       related_links: ev.related_links ?? [],
-    })
+      ...targetFieldsToForm(ev), // 推動看板：目標人數、義工配比、去年對照活動
+    }
+    setForm(loadedForm)
+    setSavedForm(loadedForm) // 「有修改未儲存」的比對快照（活動設定分區塊用）
     setFields(f)
     // 多場次：把 session_checkins 用 reg_id 分組掛到每筆 registration
     const ckByReg = new Map()
@@ -302,6 +303,23 @@ export default function EventDetailPage() {
   }, [id, navigate])
 
   useEffect(() => { load() }, [load])
+
+  // 分頁順序照回山送 CTIS 的流程；CTIS 批次報名、山上資料匯入只有外出活動（mountain）才顯示
+  const isMountainEvent = event?.event_type === 'mountain'
+  const visibleTabs = [
+    { key: 'info',          label: '活動設定',                           adminOnly: true  },
+    { key: 'ctis',          label: '📤 CTIS 批次報名',                   adminOnly: true,  mountainOnly: true },
+    { key: 'fields',        label: `報名欄位（${fields.length}）`,        adminOnly: true  },
+    { key: 'registrations', label: `報名名單（${registrations.length}）`, adminOnly: false },
+    { key: 'mountain',      label: '🏯 山上資料匯入',                    adminOnly: true,  mountainOnly: true },
+  ].filter(t => (!t.adminOnly || isAdmin) && (!t.mountainOnly || isMountainEvent))
+
+  // 停在不顯示的分頁（例如活動改成精舍活動並儲存後）→ 自動回到活動設定，不留空白內容
+  const visibleTabKeys = visibleTabs.map(t => t.key).join(',')
+  useEffect(() => {
+    if (!event) return
+    if (!visibleTabKeys.split(',').includes(tab)) setTab(isAdmin ? 'info' : 'registrations')
+  }, [event, tab, isAdmin, visibleTabKeys])
 
   // 搜尋過濾（依姓名／學員編號／班級／答案內容）
   const searchedRegistrations = (() => {
@@ -410,6 +428,10 @@ export default function EventDetailPage() {
       window.alert('「自動停止異動時間」已經過了，請改成之後的時間或按「清除」後再儲存。\n（若活動剛被自動鎖定，請重新整理頁面）')
       return
     }
+    const targetFields = parseTargetFields(form)
+    if (targetFields.error) { window.alert(targetFields.error); return }
+    // 依活動類型清掉另一種功德主勾選（精舍活動不含功德主通知；外出活動不是精舍法會）
+    const donorFlags = normalizeDonorFlags({ event_type: form.event_type, is_dharma: form.is_dharma, has_donor_notify: form.has_donor_notify })
     setSaving(true)
     const [infoRes, volunteerRes] = await Promise.all([
       updateEvent(id, {
@@ -419,8 +441,8 @@ export default function EventDetailPage() {
         location: form.location,
         status: form.status,
         event_type: form.event_type,
-        is_dharma: form.is_dharma,
-        has_donor_notify: form.has_donor_notify,
+        is_dharma: donorFlags.is_dharma,
+        has_donor_notify: donorFlags.has_donor_notify,
         multi_session: form.multi_session,
         multi_day_transport: form.multi_day_transport,
         multi_slot_transport: form.multi_slot_transport,
@@ -449,14 +471,17 @@ export default function EventDetailPage() {
         description: form.description || null,
         volunteer_open: form.volunteer_open,
         related_links: (form.related_links || []).filter(l => l.title && l.url),
+        ...targetFields.values,
       }),
       setEventVolunteers(id, [...eventVolunteerIds]),
     ])
     setSaving(false)
     const okAll = infoRes.success && volunteerRes.success
     if (okAll) {
-      setSaveMsg('✅ 已儲存（含義工存取設定）')
+      setSaveMsg('✅ 已儲存（含開放義工帳號）')
       setEvent(ev => ({ ...ev, ...form }))
+      setSavedForm(form) // 儲存成功：更新比對快照
+      setSavedVolunteerIds(new Set(eventVolunteerIds))
       if (form.multi_day_transport && form.date_start && form.date_end) {
         await cleanupOppositeMultiDayFields(id, form.multi_slot_transport)
         if (form.multi_slot_transport) {
@@ -543,6 +568,8 @@ export default function EventDetailPage() {
       eventId: id,
       eventName: event.name,
       studentName,
+      studentId: reg?.student_id ?? null,
+      hostStudentId: reg?.host_student_id ?? null,
       changeType: 'cancelled',
       oldAnswers: reg?.answers ?? null,
       newAnswers: null,
@@ -559,19 +586,6 @@ export default function EventDetailPage() {
     // 重新載入異動紀錄
     const { changes: newChanges } = await getEventChanges(id)
     setChanges(newChanges)
-  }
-
-  function addField() {
-    setFields(prev => [...prev, {
-      field_key: '',
-      field_label: '',
-      field_type: 'radio',
-      options: [],
-      show_if: null,
-      required: true,
-      dashboard_role: null,
-      option_meta: null,
-    }])
   }
 
   // ── 異動追蹤計算值 ──────────────────────────────────────────
@@ -681,13 +695,36 @@ export default function EventDetailPage() {
         <span className="text-gray-800 font-medium">{event.name}</span>
       </div>
 
+      {/* 剛從其他活動複製建立 */}
+      {copyInfo && (
+        <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 space-y-1">
+          <p>已從「{copyInfo.copiedFrom}」複製建立，請檢查設定後改為進行中</p>
+          {copyInfo.droppedRefs?.length > 0 && (
+            <p className="text-xs text-amber-700">
+              ⚠️ 有 {copyInfo.droppedRefs.length} 個場次子欄位的「只在某些場次」設定對不到新場次，已移除：
+              {[...new Set(copyInfo.droppedRefs.map(r => r.field_key))].join('、')}
+            </p>
+          )}
+          {copyInfo.archiveError && (
+            <p className="text-xs text-red-600">❌ 舊活動封存失敗：{copyInfo.archiveError}（可到舊活動手動封存）</p>
+          )}
+        </div>
+      )}
+
+      {/* 已依保存期限清除報名資料 */}
+      {event.purged_at && (
+        <div className="mb-4 rounded-xl border border-gray-200 bg-gray-100 px-4 py-3 text-sm text-gray-600">
+          {purgedNoticeText(event)}
+        </div>
+      )}
+
       {/* 標題列 */}
       <div className="flex items-center justify-between mb-5 gap-3">
         <h2 className="text-xl font-bold text-gray-800 min-w-0 truncate">{event.name}</h2>
         <div className="flex items-center gap-2 shrink-0">
-          {((event?.event_type === 'temple' && event?.is_dharma) || event?.has_donor_notify) && isAdmin && (
+          {getDonorPageMode(event) && isAdmin && (
             <Link
-              to={`/admin/events/${id}/donors`}
+              to={`/admin/events/${id}/${getDonorPageMode(event) === 'mountain' ? 'mountain-donors' : 'donors'}`}
               className="bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
             >
               🪷 功德主管理
@@ -699,6 +736,14 @@ export default function EventDetailPage() {
               className="bg-orange-600 hover:bg-orange-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
             >
               📅 當天資訊管理
+            </Link>
+          )}
+          {isAdmin && !event?.is_recurring && (
+            <Link
+              to={`/admin/dashboard?event=${id}`}
+              className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+            >
+              📈 看推動狀況
             </Link>
           )}
           {event?.event_type === 'temple' && (
@@ -714,12 +759,7 @@ export default function EventDetailPage() {
 
       {/* Tab 切換 */}
       <div className="flex gap-1 border-b border-gray-200 mb-6">
-        {[
-          { key: 'info',          label: '活動設定',                   adminOnly: true  },
-          { key: 'fields',        label: `動態欄位（${fields.length}）`, adminOnly: true  },
-          { key: 'registrations', label: `報名名單（${registrations.length}）`, adminOnly: false },
-          { key: 'mountain',      label: '🏯 山上資料匯入',                   adminOnly: true  },
-        ].filter(t => !t.adminOnly || isAdmin).map(t => (
+        {visibleTabs.map(t => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
@@ -761,69 +801,26 @@ export default function EventDetailPage() {
           sessions={sessions}
           setSessions={setSessions}
           setSessionTab={setSessionTab}
+          savedForm={savedForm}
+          setSavedForm={setSavedForm}
+          savedVolunteerIds={savedVolunteerIds}
+          eventNames={eventNames}
         />
       )}
 
-      {/* ── Tab: 動態欄位 ── */}
+      {/* ── Tab: 報名題目（程式內部仍叫 fields）── */}
       {tab === 'fields' && (
-        <div className="space-y-4">
-          {event?.walkin_mode && (
-            <div className="bg-teal-50 border border-teal-300 rounded-xl px-4 py-3 text-sm text-teal-800">
-              ℹ️ 此活動已啟用「自由刷卡模式」，學員刷卡後<strong>直接記錄到場，不會顯示任何欄位</strong>。此處的動態欄位設定不會被使用。
-            </div>
-          )}
-          {event?.multi_session && (
-            <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 text-sm text-amber-800">
-              ⚠️ 此活動已啟用「多場次報名」，前台刷卡時會<strong>直接進入場次選擇</strong>，不會顯示這裡的動態欄位。<br />
-              請改在「活動設定」→「場次設定」→「場次共用子欄位」設定午齋、停車等子問題。
-            </div>
-          )}
-          {fields.length === 0 && (
-            <p className="text-gray-400 text-sm text-center py-6">尚無欄位，點下方按鈕新增</p>
-          )}
-          {fields.map((f, i) => (
-            <FieldRow
-              key={i}
-              index={i}
-              field={f}
-              allFields={fields.filter((_, j) => j !== i)}
-              onChange={updated => setFields(prev => prev.map((x, j) => j === i ? updated : x))}
-              onRemove={() => setFields(prev => prev.filter((_, j) => j !== i))}
-              onDragStart={setDragIndex}
-              onDragOver={setDragOverIndex}
-              onDrop={handleFieldDrop}
-              isDragOver={dragOverIndex === i}
-            />
-          ))}
-          <div className="flex flex-wrap gap-3 pt-2">
-            <button
-              onClick={addField}
-              className="border border-dashed border-amber-400 text-amber-700 hover:bg-amber-50 text-sm px-4 py-2 rounded-lg transition-colors"
-            >
-              ＋ 新增欄位
-            </button>
-            {templates.map(tmpl => (
-              <button
-                key={tmpl.template_id}
-                onClick={() => {
-                  if (fields.length === 0 || window.confirm(`套用「${tmpl.name}」後，目前設定的欄位將全部被取代。確定要繼續嗎？`)) {
-                    setFields((tmpl.fields || []).map(f => ({ ...f })))
-                  }
-                }}
-                className="border border-dashed border-gray-300 text-gray-500 hover:bg-gray-50 text-sm px-4 py-2 rounded-lg transition-colors"
-              >
-                📋 套用{tmpl.name}
-              </button>
-            ))}
-            <button
-              onClick={handleSaveFields}
-              disabled={saving}
-              className="bg-amber-700 hover:bg-amber-800 text-white text-sm font-medium px-5 py-2 rounded-lg transition-colors disabled:opacity-50 ml-auto"
-            >
-              {saving ? '儲存中…' : '儲存欄位'}
-            </button>
-          </div>
-        </div>
+        <EventFieldsTab
+          id={id}
+          event={event}
+          fields={fields}
+          setFields={setFields}
+          templates={templates}
+          setTemplates={setTemplates}
+          saving={saving}
+          onSave={handleSaveFields}
+          setSaveMsg={setSaveMsg}
+        />
       )}
 
       {/* ── Tab: 報名名單 ── */}
@@ -893,9 +890,10 @@ export default function EventDetailPage() {
       )}
 
       {/* ── Tab: 山上資料匯入 ── */}
-      {tab === 'mountain' && (
+      {tab === 'mountain' && isAdmin && isMountainEvent && (
         <MountainDataTab eventId={id} registrations={registrations} onImported={load} />
       )}
+      {tab === 'ctis' && isAdmin && isMountainEvent && <CtisExportTab event={event} registrationCount={registrations.length} onFieldsChanged={load} />}
     </AdminLayout>
   )
 }

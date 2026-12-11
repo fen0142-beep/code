@@ -2,8 +2,14 @@ import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import * as XLSX from '@e965/xlsx'
 import { QRCodeSVG } from 'qrcode.react'
 import AdminLayout from '../../components/AdminLayout'
-import { getAllStudents, importStudents, setStudentActive, refreshClassRoster, deactivateStudentsByIds, updateStudentFull } from '../../lib/supabase'
+import { getAllStudents, importStudents, setStudentActive, refreshClassRoster, deactivateStudentsByIds, getClassLeaders } from '../../lib/supabase'
 import { getBindingUrl } from '../../lib/lineBinding'
+import { getStaleClassSummary, removeStaleClasses, getMissingActiveStudents, deactivateStudents } from '../../lib/rosterCleanup'
+import RosterCleanupPanel from '../../components/RosterCleanupPanel'
+import AddStudentModal from '../../components/students/AddStudentModal'
+import EditStudentModal from '../../components/students/EditStudentModal'
+import ClassLeadersModal from '../../components/students/ClassLeadersModal'
+import { leaderBadgesByStudent } from '../../lib/classLeaders'
 
 // ── 下載模板 ─────────────────────────────────────────────────
 function downloadTemplate() {
@@ -126,8 +132,6 @@ async function exportStudents() {
 }
 
 // ── 主頁面 ──────────────────────────────────────────────────
-const EMPTY_FORM = { student_id: '', name: '', class_name: '', group_name: '' }
-
 export default function StudentsPage() {
   const [students, setStudents] = useState([])
   const [search, setSearch] = useState('')
@@ -161,23 +165,27 @@ export default function StudentsPage() {
   const [rosterResult, setRosterResult] = useState(null)
   const [rosterError, setRosterError] = useState('')
   const rosterFileInputRef = useRef(null)
+  // 完整學期清除（勾選、預覽、確認；清除結果）
+  const [rosterFullTerm, setRosterFullTerm] = useState(false)
+  const [rosterDeactivateMissing, setRosterDeactivateMissing] = useState(false)
+  const [rosterPreview, setRosterPreview] = useState(null)
+  const [rosterConfirmed, setRosterConfirmed] = useState(false)
+  const [rosterCleanupResult, setRosterCleanupResult] = useState(null)
 
-  // 單筆新增狀態
+  // 單筆新增（視窗內容見 components/students/AddStudentModal.jsx）
   const [addModal, setAddModal] = useState(false)
-  const [addForm, setAddForm] = useState(EMPTY_FORM)
-  const [addError, setAddError] = useState('')
-  const [addSaving, setAddSaving] = useState(false)
-  const [addSuccess, setAddSuccess] = useState(false)
 
-  // 單筆衝突詢問 modal
-  const [conflictModal, setConflictModal] = useState(false)
-  const [pendingAddRow, setPendingAddRow] = useState(null)
+  // 編輯學員（點學員姓名開啟；視窗內容見 components/students/EditStudentModal.jsx）
+  const [editStudent, setEditStudent] = useState(null)
+  // 刪除學員成功後，清單上方的提示
+  const [deletedMsg, setDeletedMsg] = useState('')
 
-  // 編輯學員狀態（點學員姓名開啟，可改姓名/電話/班級）
-  const [editModal, setEditModal] = useState(false)
-  const [editForm, setEditForm] = useState(null)
-  const [editError, setEditError] = useState('')
-  const [editSaving, setEditSaving] = useState(false)
+  // 班級幹部（視窗見 components/students/ClassLeadersModal.jsx；姓名旁「班長／學長」標籤）
+  const [leadersModal, setLeadersModal] = useState(false)
+  const [classLeaders, setClassLeaders] = useState([])
+  const loadLeaders = useCallback(async () => { const { leaders } = await getClassLeaders(); setClassLeaders(leaders) }, [])
+  useEffect(() => { loadLeaders() }, [loadLeaders])
+  const leaderBadges = useMemo(() => leaderBadgesByStudent(classLeaders, students), [classLeaders, students])
 
   const load = useCallback(async (q = '') => {
     setLoading(true)
@@ -305,11 +313,60 @@ export default function StudentsPage() {
 
   function updateRosterItem(id, patch) {
     setRosterItems(prev => prev.map(it => it.id === id ? { ...it, ...patch } : it))
+    resetRosterPreview()
+  }
+
+  // 完整學期：檔案或勾選有變動，預覽就作廢，要重新預覽與確認
+  function resetRosterPreview() {
+    setRosterPreview(null)
+    setRosterConfirmed(false)
+  }
+
+  // 本次要保留的班名（使用者可能改過的名稱）、各班人數、出現過的學員編號
+  function collectRosterKeep() {
+    const perClass = new Map()
+    const ids = new Set()
+    for (const item of rosterItems.filter(it => !it.removed && !it.parseError)) {
+      const cn = (item.useCustom ? item.customClass : item.className).trim()
+      if (!cn) return { error: `「${item.fileName}」的班級名稱不可為空` }
+      if (!perClass.has(cn)) perClass.set(cn, new Set())
+      for (const s of item.students) {
+        perClass.get(cn).add(s.student_id)
+        ids.add(s.student_id)
+      }
+    }
+    return {
+      error: null,
+      names: [...perClass.keys()],
+      keep: [...perClass.entries()].map(([class_name, set]) => ({ class_name, count: set.size })),
+      ids: [...ids],
+    }
+  }
+
+  async function handleRosterPreview() {
+    const c = collectRosterKeep()
+    if (c.error) { setRosterError(c.error); return }
+    if (c.names.length === 0) { setRosterError('保留清單是空的，無法執行清除'); return }
+    setRosterError('')
+    setRosterConfirmed(false)
+    setRosterPreview({ loading: true })
+    const summary = await getStaleClassSummary(c.names)
+    if (!summary.success) { setRosterPreview({ error: summary.error }); return }
+    let missing = []
+    if (rosterDeactivateMissing) {
+      const m = await getMissingActiveStudents(c.ids)
+      if (!m.success) { setRosterPreview({ error: m.error }); return }
+      missing = m.students
+    }
+    setRosterPreview({ keep: c.keep, stale: summary.stale, missing })
   }
 
   async function handleRosterImport() {
+    const fullTerm = rosterFullTerm
+    if (fullTerm && (!rosterConfirmed || !rosterPreview?.keep)) return
     setRosterImporting(true)
     setRosterError('')
+    setRosterCleanupResult(null)
     const active = rosterItems.filter(it => !it.removed && !it.parseError)
     const results = []
     for (const item of active) {
@@ -322,9 +379,27 @@ export default function StudentsPage() {
       const { success, imported, error } = await refreshClassRoster(cn, item.students)
       results.push({ fileName: item.fileName, className: cn, success, imported, error })
     }
+    if (fullTerm) setRosterCleanupResult(await runRosterCleanup(results))
     setRosterImporting(false)
     setRosterResult(results)
     await load()
+  }
+
+  // 完整學期：全部檔案成功才清除舊班級，再（選擇性）標記未在籍；任何一步失敗就停
+  async function runRosterCleanup(results) {
+    const badFile = results.some(r => !r.success) || rosterItems.some(it => !it.removed && it.parseError)
+    if (badFile) return { skipped: '因為有檔案失敗，舊班級沒有清除' + (rosterDeactivateMissing ? '，也沒有標記未在籍' : '') }
+    const keepNames = results.map(r => r.className)
+    const rm = await removeStaleClasses(keepNames)
+    if (!rm.success) return { error: `清除舊班級失敗：${rm.error}` + (rosterDeactivateMissing ? '（未標記未在籍）' : '') }
+    const out = { removedClasses: rm.removedClasses, removedRows: rm.removedRows, deactivated: null }
+    if (rosterDeactivateMissing) {
+      const ids = (rosterPreview?.missing || []).map(m => m.student_id)
+      const d = await deactivateStudents(ids)
+      if (!d.success) return { ...out, error: `標記未在籍失敗：${d.error}` }
+      out.deactivated = d.count
+    }
+    return out
   }
 
   function closeRosterModal() {
@@ -332,6 +407,10 @@ export default function StudentsPage() {
     setRosterItems([])
     setRosterResult(null)
     setRosterError('')
+    setRosterFullTerm(false)
+    setRosterDeactivateMissing(false)
+    setRosterCleanupResult(null)
+    resetRosterPreview()
   }
 
   // ── 選檔後解析 ──────────────────────────────────────────
@@ -396,109 +475,6 @@ export default function StudentsPage() {
     setDeactivateMissing(false)
   }
 
-  // ── 單筆新增 ──────────────────────────────────────────────
-  function openAddModal() {
-    setAddForm(EMPTY_FORM)
-    setAddError('')
-    setAddSuccess(false)
-    setAddModal(true)
-  }
-
-  function closeAddModal() {
-    setAddModal(false)
-    setConflictModal(false)
-    setPendingAddRow(null)
-  }
-
-  async function doAddStudent(row, mode) {
-    setAddSaving(true)
-    const { success, error } = await importStudents([row], { classMode: mode })
-    setAddSaving(false)
-    if (!success) return setAddError(`儲存失敗：${error}`)
-    setAddSuccess(true)
-    await load()
-  }
-
-  async function handleAddStudent(e) {
-    e.preventDefault()
-    const { student_id, name, class_name, group_name } = addForm
-    if (!student_id.trim()) return setAddError('學員編號為必填')
-    if (!name.trim()) return setAddError('姓名為必填')
-
-    setAddError('')
-
-    const row = {
-      student_id: student_id.trim(),
-      name: name.trim(),
-      class_name: class_name.trim(),
-      group_name: group_name.trim(),
-    }
-
-    // 判斷是否已有班級 → 詢問合併或覆蓋
-    const existing = students.find(s => s.student_id === row.student_id)
-    if (existing && existing.student_classes && existing.student_classes.length > 0) {
-      setPendingAddRow(row)
-      setConflictModal(true)
-      return
-    }
-
-    await doAddStudent(row, 'replace')
-  }
-
-  // ── 編輯學員（點姓名開啟）──────────────────────────────────
-  function openEditModal(student) {
-    const classes = (student.student_classes || []).map(c => ({
-      class_name: c.class_name || '',
-      group_name: c.group_name || '',
-    }))
-    setEditForm({
-      student_id: student.student_id,
-      name: student.name || '',
-      phone: student.phone || '',
-      classes: classes.length > 0 ? classes : [{ class_name: '', group_name: '' }],
-    })
-    setEditError('')
-    setEditModal(true)
-  }
-
-  function closeEditModal() {
-    setEditModal(false)
-    setEditForm(null)
-    setEditError('')
-  }
-
-  function updateEditClassRow(idx, patch) {
-    setEditForm(f => ({
-      ...f,
-      classes: f.classes.map((c, i) => (i === idx ? { ...c, ...patch } : c)),
-    }))
-  }
-
-  function addEditClassRow() {
-    setEditForm(f => ({ ...f, classes: [...f.classes, { class_name: '', group_name: '' }] }))
-  }
-
-  function removeEditClassRow(idx) {
-    setEditForm(f => ({ ...f, classes: f.classes.filter((_, i) => i !== idx) }))
-  }
-
-  async function handleEditSave(e) {
-    e.preventDefault()
-    if (!editForm.name.trim()) return setEditError('姓名為必填')
-
-    setEditSaving(true)
-    const { success, error } = await updateStudentFull(editForm.student_id, {
-      name: editForm.name.trim(),
-      phone: editForm.phone.trim(),
-      classes: editForm.classes
-        .filter(c => c.class_name.trim())
-        .map(c => ({ class_name: c.class_name.trim(), group_name: c.group_name.trim() })),
-    })
-    setEditSaving(false)
-    if (!success) return setEditError(`儲存失敗：${error}`)
-    closeEditModal()
-    await load(search)
-  }
 
   // 計算匯入預覽中有幾位學員原本已有班級
   const importedIds = new Set(importRows.map(r => r.student_id))
@@ -513,255 +489,20 @@ export default function StudentsPage() {
   return (
     <AdminLayout>
       {/* ── 單筆新增 Modal ── */}
-      {addModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
-
-            {/* 班級衝突詢問 */}
-            {conflictModal ? (
-              <div>
-                <h3 className="text-lg font-bold text-gray-800 mb-2">學員已有班級紀錄</h3>
-                <p className="text-sm text-gray-600 mb-5">
-                  「{pendingAddRow?.name}」目前已有班級。請選擇處理方式：
-                </p>
-                <div className="flex flex-col gap-3">
-                  <button
-                    disabled={addSaving}
-                    onClick={async () => {
-                      setConflictModal(false)
-                      await doAddStudent(pendingAddRow, 'merge')
-                      setPendingAddRow(null)
-                    }}
-                    className="w-full bg-green-600 hover:bg-green-700 text-white font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50"
-                  >
-                    合併（保留原班級，加上這個新班級）
-                  </button>
-                  <button
-                    disabled={addSaving}
-                    onClick={async () => {
-                      setConflictModal(false)
-                      await doAddStudent(pendingAddRow, 'replace')
-                      setPendingAddRow(null)
-                    }}
-                    className="w-full bg-red-500 hover:bg-red-600 text-white font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50"
-                  >
-                    覆蓋（清掉原班級，只留這次填的）
-                  </button>
-                  <button
-                    onClick={() => { setConflictModal(false); setPendingAddRow(null) }}
-                    className="w-full border border-gray-300 text-gray-600 hover:bg-gray-50 font-medium py-2.5 rounded-xl transition-colors"
-                  >
-                    取消
-                  </button>
-                </div>
-                {addError && (
-                  <p className="text-sm text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mt-3">
-                    {addError}
-                  </p>
-                )}
-              </div>
-            ) : addSuccess ? (
-              <div className="text-center py-8">
-                <div className="text-5xl mb-4">✅</div>
-                <p className="text-xl font-bold text-gray-800 mb-2">新增完成</p>
-                <p className="text-gray-500 mb-6">
-                  學員「<span className="font-medium text-amber-700">{addForm.name}</span>」已儲存
-                </p>
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => { setAddSuccess(false); setAddForm(EMPTY_FORM) }}
-                    className="flex-1 border border-gray-300 text-gray-600 hover:bg-gray-50 font-medium py-2.5 rounded-xl transition-colors"
-                  >
-                    繼續新增
-                  </button>
-                  <button
-                    onClick={closeAddModal}
-                    className="flex-1 bg-amber-700 hover:bg-amber-800 text-white font-medium py-2.5 rounded-xl transition-colors"
-                  >
-                    關閉
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <h3 className="text-lg font-bold text-gray-800 mb-5">新增學員</h3>
-                <form onSubmit={handleAddStudent} className="flex flex-col gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      學員編號 <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={addForm.student_id}
-                      onChange={e => setAddForm(f => ({ ...f, student_id: e.target.value }))}
-                      placeholder="例：115005662"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      姓名 <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={addForm.name}
-                      onChange={e => setAddForm(f => ({ ...f, name: e.target.value }))}
-                      placeholder="例：王大明"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">班級</label>
-                    <input
-                      type="text"
-                      value={addForm.class_name}
-                      onChange={e => setAddForm(f => ({ ...f, class_name: e.target.value }))}
-                      placeholder="例：初級日間班（可留空）"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">組別</label>
-                    <input
-                      type="text"
-                      value={addForm.group_name}
-                      onChange={e => setAddForm(f => ({ ...f, group_name: e.target.value }))}
-                      placeholder="例：1 組（可留空）"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                    />
-                  </div>
-
-                  {addError && (
-                    <p className="text-sm text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                      {addError}
-                    </p>
-                  )}
-
-                  <p className="text-xs text-gray-400">
-                    若學員編號已存在且已有班級，會詢問要合併或覆蓋
-                  </p>
-
-                  <div className="flex gap-3 mt-1">
-                    <button
-                      type="button"
-                      onClick={closeAddModal}
-                      className="flex-1 border border-gray-300 text-gray-600 hover:bg-gray-50 font-medium py-2.5 rounded-xl transition-colors"
-                    >
-                      取消
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={addSaving}
-                      className="flex-1 bg-amber-700 hover:bg-amber-800 text-white font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50"
-                    >
-                      {addSaving ? '儲存中…' : '儲存'}
-                    </button>
-                  </div>
-                </form>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {leadersModal && <ClassLeadersModal onClose={() => setLeadersModal(false)} onSaved={loadLeaders} />}
+      {addModal && <AddStudentModal onClose={() => setAddModal(false)} onSaved={() => load()} />}
 
       {/* ── 編輯學員 Modal ── */}
-      {editModal && editForm && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[85vh] overflow-y-auto">
-            <h3 className="text-lg font-bold text-gray-800 mb-1">編輯學員</h3>
-            <p className="text-xs text-gray-400 font-mono mb-5">學員編號：{editForm.student_id}</p>
-            <form onSubmit={handleEditSave} className="flex flex-col gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  姓名 <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={editForm.name}
-                  onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">電話</label>
-                <input
-                  type="text"
-                  value={editForm.phone}
-                  onChange={e => setEditForm(f => ({ ...f, phone: e.target.value }))}
-                  placeholder="可留空"
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-sm font-medium text-gray-700">班級／組別</label>
-                  <button
-                    type="button"
-                    onClick={addEditClassRow}
-                    className="text-xs text-amber-700 hover:underline"
-                  >
-                    ＋ 新增一個班級
-                  </button>
-                </div>
-                <div className="flex flex-col gap-2">
-                  {editForm.classes.map((c, idx) => (
-                    <div key={idx} className="flex gap-2 items-center">
-                      <input
-                        type="text"
-                        value={c.class_name}
-                        onChange={e => updateEditClassRow(idx, { class_name: e.target.value })}
-                        placeholder="班級（例：初級日間班）"
-                        className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                      />
-                      <input
-                        type="text"
-                        value={c.group_name}
-                        onChange={e => updateEditClassRow(idx, { group_name: e.target.value })}
-                        placeholder="組別（可留空）"
-                        className="w-24 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                      />
-                      {editForm.classes.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeEditClassRow(idx)}
-                          className="text-gray-300 hover:text-red-500 text-lg leading-none px-1"
-                          title="刪除這個班級"
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <p className="text-xs text-gray-400 mt-1">班級留空即代表這位學員不屬於這個班級了</p>
-              </div>
-
-              {editError && (
-                <p className="text-sm text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                  {editError}
-                </p>
-              )}
-
-              <div className="flex gap-3 mt-1">
-                <button
-                  type="button"
-                  onClick={closeEditModal}
-                  className="flex-1 border border-gray-300 text-gray-600 hover:bg-gray-50 font-medium py-2.5 rounded-xl transition-colors"
-                >
-                  取消
-                </button>
-                <button
-                  type="submit"
-                  disabled={editSaving}
-                  className="flex-1 bg-amber-700 hover:bg-amber-800 text-white font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50"
-                >
-                  {editSaving ? '儲存中…' : '儲存'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {editStudent && (
+        <EditStudentModal
+          student={editStudent}
+          onClose={() => setEditStudent(null)}
+          onSaved={() => load(search)}
+          onDeleted={async ({ name, studentId }) => {
+            setDeletedMsg(`已刪除 ${name}（${studentId}）`)
+            await load(search)
+          }}
+        />
       )}
 
       {/* ── 無班級標未在籍 Modal ── */}
@@ -848,6 +589,20 @@ export default function StudentsPage() {
                         : `✗ ${r.className}（${r.fileName}）：${r.error}`}
                     </div>
                   ))}
+                  {rosterCleanupResult?.skipped && (
+                    <div className="text-sm px-3 py-2 rounded-lg bg-red-50 text-red-700">⚠ {rosterCleanupResult.skipped}</div>
+                  )}
+                  {rosterCleanupResult && !rosterCleanupResult.skipped && rosterCleanupResult.removedClasses !== undefined && (
+                    <div className="text-sm px-3 py-2 rounded-lg bg-orange-50 text-orange-800">
+                      {rosterCleanupResult.removedClasses > 0
+                        ? `已清除 ${rosterCleanupResult.removedClasses} 個舊班級（${rosterCleanupResult.removedRows} 筆）`
+                        : '沒有需要清除的舊班級'}
+                      {rosterCleanupResult.deactivated !== null && rosterCleanupResult.deactivated !== undefined && `；已將 ${rosterCleanupResult.deactivated} 位學員標為未在籍`}
+                    </div>
+                  )}
+                  {rosterCleanupResult?.error && (
+                    <div className="text-sm px-3 py-2 rounded-lg bg-red-50 text-red-700">⚠ {rosterCleanupResult.error}</div>
+                  )}
                 </div>
                 <button onClick={closeRosterModal} className="bg-amber-700 hover:bg-amber-800 text-white font-medium px-10 py-2.5 rounded-xl transition-colors">
                   關閉
@@ -976,17 +731,39 @@ export default function StudentsPage() {
                   ))}
                 </div>
 
+                <RosterCleanupPanel
+                  fullTerm={rosterFullTerm}
+                  onFullTermChange={v => { setRosterFullTerm(v); if (!v) setRosterDeactivateMissing(false); resetRosterPreview() }}
+                  deactivateMissing={rosterDeactivateMissing}
+                  onDeactivateMissingChange={v => { setRosterDeactivateMissing(v); resetRosterPreview() }}
+                  preview={rosterPreview}
+                  confirmed={rosterConfirmed}
+                  onConfirmedChange={setRosterConfirmed}
+                  hasBadFile={rosterItems.some(it => !it.removed && it.parseError)}
+                  disabled={rosterImporting}
+                />
+
                 <div className="flex gap-3">
                   <button onClick={closeRosterModal} className="flex-1 border border-gray-300 text-gray-600 hover:bg-gray-50 font-medium py-2.5 rounded-xl transition-colors">
                     取消
                   </button>
-                  <button
-                    onClick={handleRosterImport}
-                    disabled={rosterImporting || rosterItems.every(it => it.removed || it.parseError)}
-                    className="flex-1 bg-amber-700 hover:bg-amber-800 text-white font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50"
-                  >
-                    {rosterImporting ? '匯入中…' : '確認匯入'}
-                  </button>
+                  {rosterFullTerm && !rosterPreview?.keep ? (
+                    <button
+                      onClick={handleRosterPreview}
+                      disabled={rosterImporting || rosterPreview?.loading || rosterItems.every(it => it.removed || it.parseError)}
+                      className="flex-1 bg-orange-600 hover:bg-orange-700 text-white font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50"
+                    >
+                      {rosterPreview?.loading ? '計算中…' : '預覽要清除的內容'}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={handleRosterImport}
+                      disabled={rosterImporting || rosterItems.every(it => it.removed || it.parseError) || (rosterFullTerm && !rosterConfirmed)}
+                      className="flex-1 bg-amber-700 hover:bg-amber-800 text-white font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50"
+                    >
+                      {rosterImporting ? '匯入中…' : '確認匯入'}
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -1076,7 +853,7 @@ export default function StudentsPage() {
                 {/* C：班級處理方式 */}
                 <div className="border border-gray-200 rounded-xl px-4 py-3 mb-3">
                   <p className="text-sm font-medium text-gray-700 mb-2">班級處理方式</p>
-                  <div className="flex gap-3">
+                  <div className="flex flex-col gap-2">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
                         type="radio"
@@ -1086,7 +863,7 @@ export default function StudentsPage() {
                         onChange={() => setClassMode('replace')}
                         className="accent-amber-700"
                       />
-                      <span className="text-sm text-gray-700">覆蓋（以新檔案為準，替換舊資料）</span>
+                      <span className="text-sm text-gray-700">覆蓋：以這份檔案為準，這些學員原本的班級會被換掉</span>
                     </label>
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
@@ -1097,7 +874,7 @@ export default function StudentsPage() {
                         onChange={() => setClassMode('merge')}
                         className="accent-amber-700"
                       />
-                      <span className="text-sm text-gray-700">合併（保留原本資料，並新增匯入的資料）</span>
+                      <span className="text-sm text-gray-700">合併：只新增，不刪除原本的班級（只想補電話時用）</span>
                     </label>
                   </div>
                   {classMode === 'replace' && importRows.some(r => !r.class_name) && (
@@ -1108,8 +885,10 @@ export default function StudentsPage() {
                   )}
                 </div>
 
-                {/* B：完整名單退場 */}
-                <div className="border border-orange-200 bg-orange-50 rounded-xl px-4 py-3 mb-4">
+                {/* B：完整名單退場（收進「進階」，預設收起） */}
+                <details className="border border-gray-200 rounded-xl px-4 py-3 mb-4" open={deactivateMissing || undefined}>
+                  <summary className="text-sm font-medium text-gray-600 cursor-pointer select-none">進階</summary>
+                  <div className="border border-orange-200 bg-orange-50 rounded-xl px-4 py-3 mt-2">
                   <label className="flex items-start gap-2 cursor-pointer">
                     <input
                       type="checkbox"
@@ -1124,9 +903,13 @@ export default function StudentsPage() {
                       <p className="text-xs text-orange-600 mt-0.5">
                         只有當這份檔案包含本學期所有在籍學員時才勾選。
                       </p>
+                      <p className="text-xs text-orange-600 mt-0.5">
+                        勾了之後，沒出現在這份檔案裡的人會變成未在籍，後台就找不到他們。
+                      </p>
                     </div>
                   </label>
-                </div>
+                  </div>
+                </details>
 
                 <div className="flex gap-3">
                   <button
@@ -1152,7 +935,10 @@ export default function StudentsPage() {
       {/* ── 頁首 ── */}
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-xl font-bold text-gray-800">學員管理</h2>
-        <span className="text-sm text-gray-400">{visibleStudents.length} 位</span>
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={() => setLeadersModal(true)} className="border border-indigo-300 text-indigo-700 hover:bg-indigo-50 text-sm font-medium px-3 py-1.5 rounded-lg">👥 班級幹部</button>
+          <span className="text-sm text-gray-400">{visibleStudents.length} 位</span>
+        </div>
       </div>
       <div className="flex flex-wrap items-start gap-3 mb-6">
         <input
@@ -1216,13 +1002,21 @@ export default function StudentsPage() {
         </div>
         <div className="flex flex-col items-center gap-1">
           <button
-            onClick={openAddModal}
+            onClick={() => setAddModal(true)}
             className="bg-amber-700 hover:bg-amber-800 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
           >
             ＋ 新增學員
           </button>
         </div>
       </div>
+
+      {/* 刪除學員成功提示 */}
+      {deletedMsg && (
+        <div className="flex items-center justify-between gap-3 text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-4">
+          <span>✓ {deletedMsg}</span>
+          <button onClick={() => setDeletedMsg('')} className="text-green-600 hover:text-green-800" title="關閉">✕</button>
+        </div>
+      )}
 
       {/* 解析失敗提示（modal 外） */}
       {parseError && !importModal && (
@@ -1287,11 +1081,14 @@ export default function StudentsPage() {
                     <td className={`px-4 py-3 font-medium ${inactive ? 'text-gray-400' : 'text-gray-800'}`}>
                       <button
                         type="button"
-                        onClick={() => openEditModal(s)}
+                        onClick={() => { setDeletedMsg(''); setEditStudent(s) }}
                         className="inline-flex items-center gap-1.5 hover:underline decoration-amber-400 decoration-2 underline-offset-2 text-left"
                         title="點一下編輯這位學員"
                       >
                         {s.name}
+                        {(leaderBadges[s.student_id] || []).map(b => (
+                          <span key={b} className="text-xs bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-full px-1.5 shrink-0">{b}</span>
+                        ))}
                         <span className="text-gray-300 text-xs">✏️</span>
                         {s.line_user_id ? (
                           <span className="text-xs bg-green-100 text-green-700 border border-green-200 rounded-full px-1.5 shrink-0">LINE 已綁定 ✅</span>

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import CameraScanner from '../components/CameraScanner'
 import { findLeaderByStudentId } from '../lib/supabase'
+import { normalizeScanInput } from '../lib/studentIdHelpers'
 
 // ─── 角色標籤 ─────────────────────────────────────────────
 
@@ -56,7 +57,9 @@ export default function LeaderScanPage() {
   }, [showCamera, state])
 
   // ── 掃描處理 ──
-  async function handleScan(studentId) {
+  async function handleScan(rawStudentId) {
+    const studentId = normalizeScanInput(rawStudentId)
+    if (!studentId) return
     setState('loading')
     const { roles: found } = await findLeaderByStudentId(studentId)
 

@@ -7,3 +7,13 @@ dist.tmp*
 *.local
 vite.config.js.timestamp-*.mjs
 test/config.json
+
+# Claude Code 本機設定（含電腦路徑與測試資料，不上傳）
+.claude/
+
+# 一次性部署腳本與提交訊息（放本機即可，不上傳；test/ 底下的測試腳本不受影響）
+/push_*.bat
+/commit_msg_*.txt
+/COMMIT_MSG_*.txt
+/deploy_*.bat
+/claude_code_instruction_*.txt

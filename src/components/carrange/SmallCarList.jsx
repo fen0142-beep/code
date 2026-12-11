@@ -1,6 +1,7 @@
 import { dirLabel, getName, fieldKeysFor } from '../../lib/carrangeHelpers'
 import { preceptBadgeProps } from '../../lib/registrationHelpers'
 import MoveToButton from './MoveToButton'
+import CarChangeTag from './CarChangeTag'
 
 // 小車配對：司機/乘客自動配對群組＋孤兒乘客手動指定＋法師／提前出發／延後回程
 export default function SmallCarList({
@@ -78,6 +79,7 @@ export default function SmallCarList({
                     </span>
                     <span className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
                       <span className="font-medium">{getName(r)}</span>
+                      <CarChangeTag regId={r.registration_id} />
                       {memBadges.map((b, i) => (
                         <span key={i} className={b.className} title={b.title}>
                           {b.children}

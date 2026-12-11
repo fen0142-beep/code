@@ -15,7 +15,7 @@
 -- ============================================================
 
 -- ------------------------------------------------------------
--- [1/81] schema.sql
+-- [1/101] schema.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 普宜精舍報名系統 — 完整資料庫建置 SQL（v2，2026-05-23）
@@ -678,7 +678,7 @@ COMMENT ON TABLE registration_session_checkins IS '多場次活動每場一筆�
 
 
 -- ------------------------------------------------------------
--- [2/81] admin_setup.sql
+-- [2/101] admin_setup.sql
 -- ------------------------------------------------------------
 -- ══════════════════════════════════════════════
 -- 後台管理頁面 — 一次性設定 SQL
@@ -704,7 +704,7 @@ GRANT UPDATE ON registrations TO authenticated;
 -- ORDER BY ordinal_position;
 
 -- ------------------------------------------------------------
--- [3/81] role_setup.sql
+-- [3/101] role_setup.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 後台角色設定 — 普宜精舍報名系統
@@ -756,7 +756,7 @@ ORDER BY email;
 --   volunteer@puyi.reg                | volunteer
 
 -- ------------------------------------------------------------
--- [4/81] volunteer_access_setup.sql
+-- [4/101] volunteer_access_setup.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 義工存取設定 — 建立所需資料表
@@ -798,7 +798,7 @@ CREATE POLICY "volunteer_event_access: authenticated 完整存取"
 GRANT ALL ON volunteer_event_access TO authenticated;
 
 -- ------------------------------------------------------------
--- [5/81] monk_setup.sql
+-- [5/101] monk_setup.sql
 -- ------------------------------------------------------------
 -- ═══════════════════════════════════════════════════════
 --  法師管理系統 — monk_setup.sql
@@ -853,7 +853,7 @@ GRANT ALL                  ON temple_monks TO authenticated;
 GRANT ALL                  ON car_monks    TO authenticated;
 
 -- ------------------------------------------------------------
--- [6/81] relationship_setup.sql
+-- [6/101] relationship_setup.sql
 -- ------------------------------------------------------------
 -- ═══════════════════════════════════════════════════════════
 -- 批次 C：關係連結系統
@@ -903,7 +903,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON relationship_groups  TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON relationship_members TO authenticated;
 
 -- ------------------------------------------------------------
--- [7/81] registration_tracking_setup.sql
+-- [7/101] registration_tracking_setup.sql
 -- ------------------------------------------------------------
 -- registration_tracking_setup.sql
 -- 報名異動追蹤功能
@@ -970,7 +970,7 @@ CREATE TRIGGER trg_registrations_updated_at
   FOR EACH ROW EXECUTE FUNCTION update_registrations_updated_at();
 
 -- ------------------------------------------------------------
--- [8/81] cancel_registration_setup.sql
+-- [8/101] cancel_registration_setup.sql
 -- ------------------------------------------------------------
 -- ══════════════════════════════════════════════
 -- 取消報名功能 — 補 DELETE 權限
@@ -990,7 +990,7 @@ CREATE POLICY "anon can delete registrations"
   USING (true);
 
 -- ------------------------------------------------------------
--- [9/81] guest_registration_setup.sql
+-- [9/101] guest_registration_setup.sql
 -- ------------------------------------------------------------
 -- ══════════════════════════════════════════════
 -- 訪客報名功能 — 資料庫調整
@@ -1001,7 +1001,7 @@ CREATE POLICY "anon can delete registrations"
 ALTER TABLE registrations ALTER COLUMN student_id DROP NOT NULL;
 
 -- ------------------------------------------------------------
--- [10/81] batch_e_setup.sql
+-- [10/101] batch_e_setup.sql
 -- ------------------------------------------------------------
 -- ═══════════════════════════════════════════════════════════
 -- 批次 E：領隊報到頁
@@ -1041,7 +1041,7 @@ GRANT SELECT ON head_leader     TO anon;
 GRANT SELECT, INSERT, UPDATE ON registrations TO anon;
 
 -- ------------------------------------------------------------
--- [11/81] car_arrangement_setup.sql
+-- [11/101] car_arrangement_setup.sql
 -- ------------------------------------------------------------
 -- ═══════════════════════════════════════════════════════════
 -- 批次 D：排車系統
@@ -1117,7 +1117,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON car_leaders     TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON head_leader     TO authenticated;
 
 -- ------------------------------------------------------------
--- [12/81] small_car_leader_setup.sql
+-- [12/101] small_car_leader_setup.sql
 -- ------------------------------------------------------------
 -- ═══════════════════════════════════════════════════════════
 -- 小車領隊設定 — head_leader 表結構更新
@@ -1202,7 +1202,7 @@ GRANT SELECT ON car_assignments TO anon;
 GRANT SELECT ON car_members TO anon;
 
 -- ------------------------------------------------------------
--- [13/81] add_direction_to_car_assignments.sql
+-- [13/101] add_direction_to_car_assignments.sql
 -- ------------------------------------------------------------
 -- 批次 4：上下山分開排車
 -- 為 car_assignments 新增 direction 欄位（'up' = 上山、'down' = 下山）
@@ -1245,7 +1245,7 @@ CREATE INDEX IF NOT EXISTS idx_car_assignments_event_direction
 SELECT direction, COUNT(*) FROM car_assignments GROUP BY direction;
 
 -- ------------------------------------------------------------
--- [14/81] fix_unique_for_direction.sql
+-- [14/101] fix_unique_for_direction.sql
 -- ------------------------------------------------------------
 -- 批次 4 修正：上下山分開排車後，同一個 registration_id 會同時存在上山與下山兩台車
 -- 原本 car_members.registration_id 是全域唯一，要改成「同車內唯一」
@@ -1300,7 +1300,7 @@ SELECT conname, conrelid::regclass AS table_name
    AND contype = 'u';
 
 -- ------------------------------------------------------------
--- [15/81] add_car_member_checkin.sql
+-- [15/101] add_car_member_checkin.sql
 -- ------------------------------------------------------------
 -- 上下山各自獨立報到狀態
 -- 2026-05-23
@@ -1328,7 +1328,7 @@ COMMENT ON COLUMN registrations.checked_in_down_at
   IS '「其他交通」成員下山報到時間（上山用 checked_in_at，下山用此欄）';
 
 -- ------------------------------------------------------------
--- [16/81] add_pre_depart.sql
+-- [16/101] add_pre_depart.sql
 -- ------------------------------------------------------------
 -- 新增小車（及大車）提前出發旗標
 -- 2026-05-21 二度
@@ -1339,7 +1339,7 @@ ALTER TABLE car_assignments
 COMMENT ON COLUMN car_assignments.pre_depart IS '提前出發旗標：勾選後總領隊看板顯示「提前出發」badge，並從當天應到人數中排除';
 
 -- ------------------------------------------------------------
--- [17/81] add_late_return.sql
+-- [17/101] add_late_return.sql
 -- ------------------------------------------------------------
 -- 新增小車「延後回程」旗標 + 個人提前/延後覆寫欄位
 -- 2026-05-22
@@ -1365,7 +1365,7 @@ COMMENT ON COLUMN registrations.pre_depart_override IS '師父手動標記此人
 COMMENT ON COLUMN registrations.late_return_override IS '師父手動標記此人為延後回程';
 
 -- ------------------------------------------------------------
--- [18/81] add_field_types.sql
+-- [18/101] add_field_types.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 新增欄位類型：plate（車牌）、datetime（日期時間）
@@ -1398,7 +1398,7 @@ $$;
 --   CHECK (field_type IN ('radio', 'checkbox', 'text', 'date', 'time', 'plate', 'datetime'));
 
 -- ------------------------------------------------------------
--- [19/81] add_boolean_field_type.sql
+-- [19/101] add_boolean_field_type.sql
 -- ------------------------------------------------------------
 -- 更新 event_fields.field_type CHECK 約束，加入 boolean 類型
 -- 在 Supabase Dashboard → SQL Editor 執行此檔
@@ -1411,7 +1411,7 @@ ADD CONSTRAINT event_fields_field_type_check
 CHECK (field_type IN ('radio', 'checkbox', 'boolean', 'text', 'date', 'time', 'plate', 'datetime'));
 
 -- ------------------------------------------------------------
--- [20/81] add_date_field_type.sql
+-- [20/101] add_date_field_type.sql
 -- ------------------------------------------------------------
 -- 更新 event_fields.field_type 的 CHECK 約束，加入 date 與 time 型別
 -- 在 Supabase SQL Editor 執行一次即可
@@ -1429,7 +1429,7 @@ ALTER TABLE event_fields
   ));
 
 -- ------------------------------------------------------------
--- [21/81] add_event_type.sql
+-- [21/101] add_event_type.sql
 -- ------------------------------------------------------------
 -- ══════════════════════════════════════════════════════════
 -- Phase 1：events 加活動類型 / 法會旗標
@@ -1465,7 +1465,7 @@ WHERE name = '精舍模板';
 -- SELECT name, fields FROM event_templates WHERE name = '精舍模板';
 
 -- ------------------------------------------------------------
--- [22/81] add_host_student_id.sql
+-- [22/101] add_host_student_id.sql
 -- ------------------------------------------------------------
 -- ══════════════════════════════════════════════════════════
 -- Phase 2：registrations 加 host_student_id
@@ -1502,13 +1502,13 @@ CREATE INDEX IF NOT EXISTS idx_registrations_host
 -- WHERE table_name = 'registrations' AND column_name = 'host_student_id';
 
 -- ------------------------------------------------------------
--- [23/81] add_placeholder_column.sql
+-- [23/101] add_placeholder_column.sql
 -- ------------------------------------------------------------
 -- 在 event_fields 加入 placeholder 欄位（text 欄位的灰底提示文字）
 ALTER TABLE event_fields ADD COLUMN IF NOT EXISTS placeholder text;
 
 -- ------------------------------------------------------------
--- [24/81] add_activities_fields.sql
+-- [24/101] add_activities_fields.sql
 -- ------------------------------------------------------------
 -- 活動介紹頁相關欄位 (2026-05-25)
 -- 執行方式：在 Supabase Dashboard > SQL Editor 貼上執行
@@ -1557,20 +1557,20 @@ TO authenticated
 USING (bucket_id = 'event-covers');
 
 -- ------------------------------------------------------------
--- [25/81] add_related_links.sql
+-- [25/101] add_related_links.sql
 -- ------------------------------------------------------------
 -- V6: 活動相關連結
 -- 在 Supabase Dashboard → SQL Editor 執行，或 deploy 前手動跑一次
 ALTER TABLE events ADD COLUMN IF NOT EXISTS related_links JSONB DEFAULT '[]';
 
 -- ------------------------------------------------------------
--- [26/81] add_cover_image_position.sql
+-- [26/101] add_cover_image_position.sql
 -- ------------------------------------------------------------
 ALTER TABLE events
   ADD COLUMN IF NOT EXISTS cover_image_position TEXT DEFAULT '50% 50%';
 
 -- ------------------------------------------------------------
--- [27/81] add_kiosk_open.sql
+-- [27/101] add_kiosk_open.sql
 -- ------------------------------------------------------------
 -- Migration: add kiosk_open to events
 -- 用途：解耦「活動介紹頁顯示」與「刷卡報名開放」
@@ -1583,20 +1583,20 @@ COMMENT ON COLUMN events.kiosk_open IS
   '是否顯示於前台 Kiosk 報名清單。false = 不開放刷卡報名（但可仍在 activities 頁顯示）';
 
 -- ------------------------------------------------------------
--- [28/81] add_volunteer_open.sql
+-- [28/101] add_volunteer_open.sql
 -- ------------------------------------------------------------
 -- V5: 義工開放模式
 -- 在 Supabase Dashboard → SQL Editor 執行，或 deploy 前手動跑一次
 ALTER TABLE events ADD COLUMN IF NOT EXISTS volunteer_open BOOLEAN DEFAULT false;
 
 -- ------------------------------------------------------------
--- [29/81] add_walkin_mode.sql
+-- [29/101] add_walkin_mode.sql
 -- ------------------------------------------------------------
 -- 自由刷卡模式：學員刷卡即完成報名與報到，適合自由參加的活動
 ALTER TABLE events ADD COLUMN IF NOT EXISTS walkin_mode boolean DEFAULT false;
 
 -- ------------------------------------------------------------
--- [30/81] add_registration_source.sql
+-- [30/101] add_registration_source.sql
 -- ------------------------------------------------------------
 -- ============================================================================
 -- registrations 表新增 source 欄位
@@ -1618,7 +1618,7 @@ COMMENT ON COLUMN registrations.source IS
 SELECT source, COUNT(*) FROM registrations GROUP BY source;
 
 -- ------------------------------------------------------------
--- [31/81] add_templates_table.sql
+-- [31/101] add_templates_table.sql
 -- ------------------------------------------------------------
 -- ══════════════════════════════════════════════════════════
 -- 模板管理：建立 event_templates 資料表
@@ -1671,7 +1671,7 @@ INSERT INTO event_templates (name, sort_order, fields) VALUES
 ]'::jsonb);
 
 -- ------------------------------------------------------------
--- [32/81] add_phase2_b.sql
+-- [32/101] add_phase2_b.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- Phase 2 補強 — Migration
@@ -1782,7 +1782,7 @@ CREATE INDEX IF NOT EXISTS idx_registrations_updated_at
 -- ============================================================
 
 -- ------------------------------------------------------------
--- [33/81] add_phase3.sql
+-- [33/101] add_phase3.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- Phase 3 — 法會功德主管理
@@ -1906,7 +1906,7 @@ GRANT ALL ON event_donors TO authenticated;
 -- ============================================================
 
 -- ------------------------------------------------------------
--- [34/81] phase5_batch1_sessions.sql
+-- [34/101] phase5_batch1_sessions.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- Phase 5 Batch 1：多場次報名 — DB 建表
@@ -1984,7 +1984,7 @@ CREATE POLICY "rsc_delete" ON registration_session_checkins
   FOR DELETE TO authenticated USING (true);
 
 -- ------------------------------------------------------------
--- [35/81] phase5_session_fields.sql
+-- [35/101] phase5_session_fields.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- Phase 5：多場次活動「場次共用子欄位」動態化
@@ -2074,7 +2074,7 @@ WHERE e.multi_session = true
 -- ORDER BY e.name, esf.sort_order;
 
 -- ------------------------------------------------------------
--- [36/81] phase5_batch1_fix_policies.sql
+-- [36/101] phase5_batch1_fix_policies.sql
 -- ------------------------------------------------------------
 -- Phase 5 Batch 1 補執行：重建 event_sessions / registration_session_checkins Policy
 -- 若已存在先刪除，再重建（冪等執行）
@@ -2152,13 +2152,13 @@ CREATE POLICY "rsc_delete" ON registration_session_checkins
   FOR DELETE TO authenticated USING (true);
 
 -- ------------------------------------------------------------
--- [37/81] add_is_recurring.sql
+-- [37/101] add_is_recurring.sql
 -- ------------------------------------------------------------
 -- 定期活動標記：is_recurring=true 的活動由系統自動建立，在後台有獨立管理頁籤
 ALTER TABLE events ADD COLUMN IF NOT EXISTS is_recurring boolean DEFAULT false;
 
 -- ------------------------------------------------------------
--- [38/81] create_recurring_templates.sql
+-- [38/101] create_recurring_templates.sql
 -- ------------------------------------------------------------
 -- 定期活動範本表
 -- 每筆範本定義一個週期性活動的基本設定
@@ -2192,7 +2192,7 @@ CREATE POLICY "auth users can manage recurring_templates"
   USING (auth.role() = 'authenticated');
 
 -- ------------------------------------------------------------
--- [39/81] template_session_fields_migration.sql
+-- [39/101] template_session_fields_migration.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 模板系統支援 session_fields（場次共用子欄位）
@@ -2213,7 +2213,7 @@ COMMENT ON COLUMN event_templates.session_fields IS
   '場次共用子欄位（多場次活動用）。結構同 event_session_fields，但少 event_id / field_id / sort_order（套用時由系統補）';
 
 -- ------------------------------------------------------------
--- [40/81] registration_session_checkins.sql
+-- [40/101] registration_session_checkins.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- Phase 5 Batch 5：多場次活動逐場報到
@@ -2249,7 +2249,7 @@ COMMENT ON COLUMN registration_session_checkins.checked_in_at IS
 -- ALTER TABLE registration_session_checkins ENABLE ROW LEVEL SECURITY;
 
 -- ------------------------------------------------------------
--- [41/81] class_normalization.sql
+-- [41/101] class_normalization.sql
 -- ------------------------------------------------------------
 -- ================================================================
 -- 班級名稱統一化
@@ -2308,7 +2308,7 @@ GROUP BY class_name
 ORDER BY class_name;
 
 -- ------------------------------------------------------------
--- [42/81] update_fields_and_transport.sql
+-- [42/101] update_fields_and_transport.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 一次完成三件事：
@@ -2456,7 +2456,7 @@ WHERE answers->>'identity' = '信眾'
 ORDER BY registration_id;
 
 -- ------------------------------------------------------------
--- [43/81] batch_update_transport.sql
+-- [43/101] batch_update_transport.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 批次更新：身分別為「信眾」的學員，上下山交通改為「精舍搭車」
@@ -2502,7 +2502,7 @@ WHERE answers->>'identity' = '信眾'
 ORDER BY registration_id;
 
 -- ------------------------------------------------------------
--- [44/81] update_default_templates.sql
+-- [44/101] update_default_templates.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 更新內建模板：精舍模板 / 回山模板，補上 dashboard_role + option_meta
@@ -2601,7 +2601,7 @@ WHERE name = '回山模板';
 -- WHERE name IN ('精舍模板','回山模板');
 
 -- ------------------------------------------------------------
--- [45/81] dashboard_role_migration.sql
+-- [45/101] dashboard_role_migration.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 看板動態化（schema-driven dashboard）
@@ -2668,7 +2668,7 @@ COMMENT ON COLUMN event_session_fields.option_meta IS
 -- ORDER BY event_id, sort_order;
 
 -- ------------------------------------------------------------
--- [46/81] show_transport_to_public_migration.sql
+-- [46/101] show_transport_to_public_migration.sql
 -- ------------------------------------------------------------
 -- 2026-05-19: 活動加上「對外公開排車資訊」開關
 -- 勾選後，學員在前台刷卡可看到自己的車次（大車/小車）
@@ -2681,13 +2681,13 @@ COMMENT ON COLUMN events.show_transport_to_public IS
   '對外公開排車資訊：true 時學員在 KioskPage 刷卡可看到自己的車次（大車/小車、上下山方向）';
 
 -- ── 全新環境補丁：pg_cron extension 提前啟用 ──────────────────────
--- 原始 migration 順序中，啟用指令（原本在 [51/81] 附近）晚於這裡第一次用到
+-- 原始 migration 順序中，啟用指令（原本在 [51/101] 附近）晚於這裡第一次用到
 -- cron.schedule 的位置，正式環境是先在 Supabase Dashboard 手動啟用過才沒發現。
 -- 全新環境從頭跑會在這裡先報「schema "cron" does not exist」，故提前到此處。
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 
 -- ------------------------------------------------------------
--- [47/81] recurring_batch2.sql
+-- [47/101] recurring_batch2.sql
 -- ------------------------------------------------------------
 -- Batch 2：定期範本自動建立
 -- 1. events 加 template_id
@@ -2789,7 +2789,7 @@ SELECT cron.schedule(
 );
 
 -- ------------------------------------------------------------
--- [48/81] recurring_batch3.sql
+-- [48/101] recurring_batch3.sql
 -- ------------------------------------------------------------
 -- Batch 3：定期範本套用動態欄位 + 過期活動自動關閉
 
@@ -2816,7 +2816,7 @@ ALTER TABLE recurring_templates
   ADD COLUMN IF NOT EXISTS volunteer_ids jsonb DEFAULT '[]';
 
 -- ------------------------------------------------------------
--- [49/81] events_lock.sql
+-- [49/101] events_lock.sql
 -- ------------------------------------------------------------
 -- 替 events 表加入「停止異動」欄位
 -- 在 Supabase SQL Editor 執行此檔案
@@ -2827,7 +2827,7 @@ ALTER TABLE events
 COMMENT ON COLUMN events.locked IS '是否鎖定報名（true = 前台只能查看，不能新增/修改/取消）';
 
 -- ------------------------------------------------------------
--- [50/81] weekly_gonxiu_cron.sql
+-- [50/101] weekly_gonxiu_cron.sql
 -- ------------------------------------------------------------
 -- 每週五台北時間 12:00（UTC 04:00）自動建立下一天（周六）的共修活動
 -- 執行前請確認 pg_cron 已啟用（Supabase Dashboard → Database → Extensions → pg_cron）
@@ -2870,7 +2870,7 @@ SELECT cron.schedule(
 -- SELECT cron.unschedule('create-weekly-gonxiu');
 
 -- ------------------------------------------------------------
--- [51/81] clean_guest_phone_cron.sql
+-- [51/101] clean_guest_phone_cron.sql
 -- ------------------------------------------------------------
 -- =============================================================
 -- 訪客電話自動清除 — Supabase pg_cron
@@ -2957,7 +2957,7 @@ SELECT jobid, jobname, schedule, active
 --   SELECT cron.unschedule('clean-guest-phone');
 
 -- ------------------------------------------------------------
--- [52/81] fix_rls_clean.sql
+-- [52/101] fix_rls_clean.sql
 -- ------------------------------------------------------------
 -- Fix 1: registrations -- 移除 anon 的 UPDATE 和 DELETE
 DROP POLICY IF EXISTS "anon can update registrations" ON registrations;
@@ -2988,7 +2988,7 @@ CREATE POLICY "authenticated full access on event_donors"
   ON event_donors FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- ------------------------------------------------------------
--- [53/81] fix_recurring_fields_volunteers.sql
+-- [53/101] fix_recurring_fields_volunteers.sql
 -- ------------------------------------------------------------
 -- fix_recurring_fields_volunteers.sql
 -- 修復 create_recurring_events_in_range：
@@ -3093,7 +3093,7 @@ END;
 $$;
 
 -- ------------------------------------------------------------
--- [54/81] fix_rls_registrations_anon.sql
+-- [54/101] fix_rls_registrations_anon.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 修正 registrations anon SELECT 過於開放的問題
@@ -3184,7 +3184,7 @@ SELECT proname FROM pg_proc WHERE proname = 'kiosk_get_registrations_for_student
 */
 
 -- ------------------------------------------------------------
--- [55/81] fix_volunteer_event_access.sql
+-- [55/101] fix_volunteer_event_access.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 修正 volunteer_event_access 義工可自行擴權的問題
@@ -3231,7 +3231,7 @@ WHERE tablename = 'volunteer_event_access';
 */
 
 -- ------------------------------------------------------------
--- [56/81] kiosk_submit_registration.sql
+-- [56/101] kiosk_submit_registration.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- Kiosk 學員自助報名寫入 RPC
@@ -3288,7 +3288,7 @@ WHERE routine_name = 'kiosk_submit_registration';
 */
 
 -- ------------------------------------------------------------
--- [57/81] grant_student_classes.sql
+-- [57/101] grant_student_classes.sql
 -- ------------------------------------------------------------
 -- 讓後端 service_role 能讀取學員班級關聯表（比對未報名名單需要）
 -- 在 Supabase Dashboard → SQL Editor 貼上執行
@@ -3296,7 +3296,7 @@ WHERE routine_name = 'kiosk_submit_registration';
 GRANT SELECT ON TABLE student_classes TO service_role;
 
 -- ------------------------------------------------------------
--- [58/81] fix_friend_registration_rls.sql
+-- [58/101] fix_friend_registration_rls.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 修正代報親友報名 RLS 錯誤
@@ -3350,7 +3350,7 @@ GRANT EXECUTE ON FUNCTION kiosk_submit_friend_registration(UUID, TEXT, JSONB, TE
 -- 預期：1 筆
 
 -- ------------------------------------------------------------
--- [59/81] fix_get_student_by_qr_active.sql
+-- [59/101] fix_get_student_by_qr_active.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 修正 get_student_by_qr 移除 active 過濾
@@ -3415,7 +3415,7 @@ GRANT EXECUTE ON FUNCTION get_student_by_qr(TEXT) TO anon, authenticated;
 -- 預期：即使該學員 active=false 也能回傳一筆
 
 -- ------------------------------------------------------------
--- [60/81] fix_cancel_registration_rls.sql
+-- [60/101] fix_cancel_registration_rls.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 修正前台取消報名 RLS 錯誤
@@ -3463,7 +3463,7 @@ GRANT EXECUTE ON FUNCTION kiosk_cancel_registration(UUID) TO anon, authenticated
 -- 預期：1 筆
 
 -- ------------------------------------------------------------
--- [61/81] fix_update_checkin_rls.sql
+-- [61/101] fix_update_checkin_rls.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 修正 updateRegistration + checkInOtherTransport RLS 錯誤
@@ -3569,7 +3569,7 @@ GRANT EXECUTE ON FUNCTION kiosk_checkin_other_transport(UUID, TEXT, BOOLEAN) TO 
 -- 預期：2 筆
 
 -- ------------------------------------------------------------
--- [62/81] add_dormitory_phone_lineid.sql
+-- [62/101] add_dormitory_phone_lineid.sql
 -- ------------------------------------------------------------
 -- 2026-07-12 四大新功能 DB migration
 -- 功能1 安單寮號 + 功能3 LINE 綁定 + 功能4 學員電話
@@ -3585,13 +3585,13 @@ ALTER TABLE students ADD COLUMN IF NOT EXISTS line_user_id TEXT;
 -- 註：stay_overnight 欄位已存在，不需新增
 
 -- ------------------------------------------------------------
--- [63/81] add_show_dormitory_to_public.sql
+-- [63/101] add_show_dormitory_to_public.sql
 -- ------------------------------------------------------------
 -- 2026-07-12 功能1 安單寮號：對外公開開關（獨立於 show_transport_to_public）
 ALTER TABLE events ADD COLUMN IF NOT EXISTS show_dormitory_to_public BOOLEAN DEFAULT false;
 
 -- ------------------------------------------------------------
--- [64/81] add_dormitory_room_to_rpcs.sql
+-- [64/101] add_dormitory_room_to_rpcs.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 安單寮號顯示：既有 RPC 補上 dormitory_room 欄位
@@ -3781,7 +3781,7 @@ $$;
 GRANT EXECUTE ON FUNCTION kiosk_get_registrations_for_student(TEXT, UUID[]) TO anon, authenticated;
 
 -- ------------------------------------------------------------
--- [65/81] add_line_notify_fields.sql
+-- [65/101] add_line_notify_fields.sql
 -- ------------------------------------------------------------
 -- 2026-07-13 功能3：LINE 綁定與推播（車次通知）
 -- students.line_user_id 已在 add_dormitory_phone_lineid.sql 建過，不再重複
@@ -3793,7 +3793,7 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS default_notice_text TEXT;
 ALTER TABLE car_assignments ADD COLUMN IF NOT EXISTS notice_text TEXT;
 
 -- ------------------------------------------------------------
--- [66/81] grant_students_update_service_role.sql
+-- [66/101] grant_students_update_service_role.sql
 -- ------------------------------------------------------------
 -- 2026-07-13 修復：line-webhook Edge Function 用 service_role 寫入 students.line_user_id 時
 -- 出現 42501 permission denied，因為 students 表之前只 GRANT 過 SELECT 給 service_role
@@ -3806,7 +3806,7 @@ GRANT UPDATE ON TABLE students TO service_role;
 GRANT SELECT ON TABLE car_members TO service_role;
 
 -- ------------------------------------------------------------
--- [67/81] add_chore_arrangement.sql
+-- [67/101] add_chore_arrangement.sql
 -- ------------------------------------------------------------
 -- 2026-07-13 新功能：福慧出坡排坡系統
 -- 學員上山當天，依「上山」方向的車輛分組，被分配到各個坡務（出坡工作項目），
@@ -3868,13 +3868,13 @@ GRANT SELECT     ON chore_members TO anon;
 GRANT ALL        ON chore_members TO authenticated;
 
 -- ------------------------------------------------------------
--- [68/81] add_chore_monk_phone.sql
+-- [68/101] add_chore_monk_phone.sql
 -- ------------------------------------------------------------
 -- 2026-07-13 排坡系統：負責法師電話拆出獨立欄位（原本跟姓名混在同一段文字裡，沒辦法做撥打連結）
 ALTER TABLE chores ADD COLUMN IF NOT EXISTS supervising_monk_phone TEXT;
 
 -- ------------------------------------------------------------
--- [69/81] add_chore_checkin_rpc.sql
+-- [69/101] add_chore_checkin_rpc.sql
 -- ------------------------------------------------------------
 -- 2026-07-13 福慧出坡排坡系統：小組長免登入報到頁用 RPC
 -- chores / chore_members 本身開放 anon SELECT（見 add_chore_arrangement.sql），
@@ -3938,7 +3938,7 @@ $$;
 GRANT EXECUTE ON FUNCTION get_chore_by_token(TEXT) TO anon, authenticated;
 
 -- ------------------------------------------------------------
--- [70/81] fix_car_token_security.sql
+-- [70/101] fix_car_token_security.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- Fix Car Token Security
@@ -4163,7 +4163,7 @@ DROP POLICY IF EXISTS "anon can update car_members" ON car_members;
 DROP POLICY IF EXISTS "car_monks_anon_update" ON car_monks;
 
 -- ------------------------------------------------------------
--- [71/81] add_chore_session_times.sql
+-- [71/101] add_chore_session_times.sql
 -- ------------------------------------------------------------
 -- 2026-07-13 排坡系統追加：出坡時間／報到時間（上午/下午各一組），存在活動層級
 -- 這兩個資訊在山上坡務表 Excel 最上面的說明區塊（例如「出坡時間 上午 08:45~11:30」「報到時間 上午 08:30」），
@@ -4181,7 +4181,7 @@ COMMENT ON COLUMN events.chore_pm_work_time    IS '福慧出坡：下午出坡�
 COMMENT ON COLUMN events.chore_pm_checkin_time IS '福慧出坡：下午報到時間';
 
 -- ------------------------------------------------------------
--- [72/81] lock_expired_token_pages.sql
+-- [72/101] lock_expired_token_pages.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 鎖住已結束活動的公開 token 頁面
@@ -4610,7 +4610,7 @@ $$;
 GRANT EXECUTE ON FUNCTION is_token_expired(TEXT) TO anon, authenticated;
 
 -- ------------------------------------------------------------
--- [73/81] fix_chores_anon_policy.sql
+-- [73/101] fix_chores_anon_policy.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 收緊 chores / chore_members 的 anon 全表讀取權限
@@ -4678,7 +4678,7 @@ REVOKE SELECT ON chore_members FROM anon;
 -- 與 GRANT ALL TO authenticated 不動，後台排坡管理功能維持原樣
 
 -- ------------------------------------------------------------
--- [74/81] enhance_chore_locations_rpc.sql
+-- [74/101] enhance_chore_locations_rpc.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 領隊報到頁「坡務」頁籤：get_chore_locations_by_event 回傳格式加強
@@ -4723,7 +4723,7 @@ $$;
 GRANT EXECUTE ON FUNCTION get_chore_locations_by_event(UUID) TO anon, authenticated;
 
 -- ------------------------------------------------------------
--- [75/81] add_all_cars_progress_by_token_rpc.sql
+-- [75/101] add_all_cars_progress_by_token_rpc.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 修復：總領隊看板／小車領隊看板 anon 讀不到資料的安全漏洞
@@ -4847,7 +4847,7 @@ $$;
 GRANT EXECUTE ON FUNCTION get_all_cars_progress_by_token(TEXT) TO anon, authenticated;
 
 -- ------------------------------------------------------------
--- [76/81] fix_head_leader_checkin_token.sql
+-- [76/101] fix_head_leader_checkin_token.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 修復：總領隊看板／小車領隊看板點「報到」會失敗的連帶問題
@@ -5007,7 +5007,7 @@ $$;
 GRANT EXECUTE ON FUNCTION checkin_car_monk(TEXT, UUID, BOOLEAN) TO anon, authenticated;
 
 -- ------------------------------------------------------------
--- [77/81] add_donor_dynamic_fields.sql
+-- [77/101] add_donor_dynamic_fields.sql
 -- ------------------------------------------------------------
 -- 功德主管理改動態欄位
 -- 1. 新表 event_donor_fields：每個活動自訂功德主欄位（顯示名稱 + 順序）
@@ -5091,7 +5091,7 @@ SET answers = jsonb_strip_nulls(jsonb_build_object(
 ));
 
 -- ------------------------------------------------------------
--- [78/81] fix_leader_scan_rpc.sql
+-- [78/101] fix_leader_scan_rpc.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- 修復 /leader 掃卡入口頁「找不到領隊資料」誤判 bug
@@ -5175,7 +5175,7 @@ GRANT EXECUTE ON FUNCTION find_leader_by_student_id_public(TEXT) TO anon, authen
 -- SELECT * FROM find_leader_by_student_id_public('你的測試學員編號');
 
 -- ------------------------------------------------------------
--- [79/81] add_chore_temple_date.sql
+-- [79/101] add_chore_temple_date.sql
 -- ------------------------------------------------------------
 -- ============================================================
 -- chores 表新增 temple（精舍）／chore_date（日期）欄位
@@ -5203,13 +5203,13 @@ ALTER TABLE chores ADD COLUMN IF NOT EXISTS temple TEXT;
 ALTER TABLE chores ADD COLUMN IF NOT EXISTS chore_date TEXT;
 
 -- ------------------------------------------------------------
--- [80/81] add_donor_ticket_copies.sql
+-- [80/101] add_donor_ticket_copies.sql
 -- ------------------------------------------------------------
 -- 出單機列印張數：活動層級預設值
 ALTER TABLE events ADD COLUMN IF NOT EXISTS donor_ticket_default_copies INTEGER NOT NULL DEFAULT 1;
 
 -- ------------------------------------------------------------
--- [81/81] fix_students_phone_anon_leak.sql
+-- [81/101] fix_students_phone_anon_leak.sql
 -- ------------------------------------------------------------
 -- 安全修正：收緊 students 表的 anon 讀取權限，只留白名單安全欄位
 -- （先整表 REVOKE 再用白名單 GRANT，不影響刷 QR 報名與領隊/坡務報到頁，
@@ -5224,7 +5224,7 @@ GRANT SELECT (student_id, qr_code, name, active, created_at) ON students TO anon
 -- ============================================================
 
 -- ------------------------------------------------------------
--- [82/86] rpc_car.sql
+-- [82/101] rpc_car.sql
 -- ------------------------------------------------------------
 -- 職責：車輛／隨車法師／領隊 token 相關 RPC 主檔（本檔為這批函式唯一主檔）。
 -- get_car_by_token／get_leader_cars／checkin_car_member／checkin_all_car／
@@ -5622,7 +5622,7 @@ $$;
 
 GRANT EXECUTE ON FUNCTION is_token_expired(TEXT) TO anon, authenticated;
 -- ------------------------------------------------------------
--- [83/86] rpc_chore.sql
+-- [83/101] rpc_chore.sql
 -- ------------------------------------------------------------
 -- 職責：坡務（義工工作）相關 RPC 主檔（本檔為這批函式唯一主檔）。
 -- get_chore_locations_by_event／get_chore_by_token（含活動結束鎖定）。
@@ -5713,7 +5713,7 @@ $$;
 GRANT EXECUTE ON FUNCTION get_chore_by_token(TEXT) TO anon, authenticated;
 
 -- ------------------------------------------------------------
--- [84/86] rpc_kiosk_student.sql
+-- [84/101] rpc_kiosk_student.sql
 -- ------------------------------------------------------------
 -- 職責：kiosk_get_registrations_for_student 主檔（本檔為這支函式唯一主檔）。
 -- 含 dormitory_room 欄位，回傳欄位組成有變更，用 DROP + CREATE。
@@ -5765,7 +5765,7 @@ $$;
 GRANT EXECUTE ON FUNCTION kiosk_get_registrations_for_student(TEXT, UUID[]) TO anon, authenticated;
 
 -- ------------------------------------------------------------
--- [85/86] rpc_events.sql
+-- [85/101] rpc_events.sql
 -- ------------------------------------------------------------
 -- 職責：週期性活動（recurring events）相關 RPC 主檔（本檔為這批函式唯一主檔）。
 -- create_recurring_events_in_range，含複製動態欄位／義工存取設定的完整版本。
@@ -5896,8 +5896,270 @@ $$;
 REVOKE EXECUTE ON FUNCTION auto_lock_events() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION auto_lock_events() FROM anon, authenticated;
 
+-- （2026-12-07 同步 rpc_events.sql：報名個資保存期限函式；用到的表在 [98/101] 才建立，plpgsql 執行時才檢查，先建函式沒問題）
+-- ============================================================
+-- snapshot_event_stats(p_event_id)（2026-12-07 新增，報名個資保存期限）
+-- 替一場活動存一份「不含個資」的統計快照到 event_stats_snapshots（與綜合看板規格共用）。
+-- 已有快照就不重做（回傳 false）；新建成功回傳 true。
+-- 快照內容（schema_version = 1）：完全不含姓名、電話、學員編號、answers 原文。
+--   { generated_at,
+--     rows: [ { classes:[班名…], groups:{班名:組名}, is_volunteer, is_guest, via_host,
+--               session_ids:[…], registered_at } … ],
+--     roster_counts: { 班名: 在籍人數 }, cancelled_count, donor_count }
+-- classes：本人在籍（students.active）有班 → 本人所有班；本人沒有班但有 host_student_id
+--   → 代報者的班（看板規格「親友算代報者班上」）；都沒有 → 空陣列。
+-- is_volunteer：身分別欄位（event_fields.dashboard_role='identity'，找不到用 field_key='identity'）答案 = '義工'。
+-- 權限：只給排程與 SQL Editor 用（SECURITY DEFINER；已 REVOKE PUBLIC／anon／authenticated）。
+-- ============================================================
+CREATE OR REPLACE FUNCTION snapshot_event_stats(p_event_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_identity_key text;
+  v_rows         jsonb;
+  v_roster       jsonb;
+  v_cancelled    int;
+  v_donors       int;
+BEGIN
+  IF EXISTS (SELECT 1 FROM event_stats_snapshots WHERE event_id = p_event_id) THEN
+    RETURN false;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM events WHERE event_id = p_event_id) THEN
+    RETURN false;
+  END IF;
+
+  SELECT ef.field_key INTO v_identity_key
+    FROM event_fields ef
+   WHERE ef.event_id = p_event_id AND ef.dashboard_role = 'identity'
+   ORDER BY ef.sort_order
+   LIMIT 1;
+  v_identity_key := COALESCE(v_identity_key, 'identity');
+
+  -- 每筆報名一列（只留統計需要的欄位）
+  WITH own AS (
+    SELECT sc.student_id, sc.class_name, sc.group_name
+      FROM student_classes sc
+      JOIN students s ON s.student_id = sc.student_id AND s.active
+  ),
+  r AS (
+    SELECT reg.student_id, reg.host_student_id, reg.answers, reg.registered_at,
+           CASE
+             WHEN reg.student_id IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM own o WHERE o.student_id = reg.student_id)
+               THEN reg.student_id
+             WHEN reg.host_student_id IS NOT NULL
+               THEN reg.host_student_id
+           END AS class_owner
+      FROM registrations reg
+     WHERE reg.event_id = p_event_id
+  )
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'classes', COALESCE((SELECT jsonb_agg(DISTINCT o.class_name)
+                                  FROM own o WHERE o.student_id = r.class_owner), '[]'::jsonb),
+           'groups',  COALESCE((SELECT jsonb_object_agg(o.class_name, o.group_name)
+                                  FROM own o
+                                 WHERE o.student_id = r.class_owner
+                                   AND o.group_name IS NOT NULL), '{}'::jsonb),
+           'is_volunteer', COALESCE(r.answers->>v_identity_key = '義工', false),
+           'is_guest',     r.student_id IS NULL,
+           'via_host',     r.host_student_id IS NOT NULL,
+           'session_ids',  COALESCE((SELECT jsonb_agg(el->>'session_id')
+                                       FROM jsonb_array_elements(
+                                              CASE WHEN jsonb_typeof(r.answers->'sessions') = 'array'
+                                                   THEN r.answers->'sessions' ELSE '[]'::jsonb END) el
+                                      WHERE el->>'session_id' IS NOT NULL), '[]'::jsonb),
+           'registered_at', r.registered_at
+         ) ORDER BY r.registered_at), '[]'::jsonb)
+    INTO v_rows
+    FROM r;
+
+  -- 各班在籍人數（快照當下）
+  SELECT COALESCE(jsonb_object_agg(t.class_name, t.cnt), '{}'::jsonb)
+    INTO v_roster
+    FROM (
+      SELECT sc.class_name, count(DISTINCT sc.student_id) AS cnt
+        FROM student_classes sc
+        JOIN students s ON s.student_id = sc.student_id AND s.active
+       GROUP BY sc.class_name
+    ) t;
+
+  SELECT count(*) INTO v_cancelled
+    FROM registration_changes
+   WHERE event_id = p_event_id AND change_type = 'cancelled';
+
+  SELECT count(*) INTO v_donors
+    FROM event_donors
+   WHERE event_id = p_event_id;
+
+  INSERT INTO event_stats_snapshots (event_id, schema_version, snapshot)
+  VALUES (
+    p_event_id,
+    1,
+    jsonb_build_object(
+      'generated_at',    now(),
+      'rows',            v_rows,
+      'roster_counts',   v_roster,
+      'cancelled_count', v_cancelled,
+      'donor_count',     v_donors
+    )
+  )
+  ON CONFLICT (event_id) DO NOTHING;
+
+  RETURN FOUND;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION snapshot_event_stats(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION snapshot_event_stats(uuid) FROM anon, authenticated;
+
+-- ============================================================
+-- purge_expired_event_data(p_dry_run)（2026-12-07 新增，報名個資保存期限自動清除）
+-- 由 add_event_archive_and_retention.sql 建立的 pg_cron 工作「purge_expired_event_data」
+-- 每天台北時間 03:17 以 p_dry_run = false 呼叫；SQL Editor 預覽請跑 preview_event_purge.sql（true）。
+-- 規則：
+--   - 結束日 = date_end，沒有就用 date_start；兩者都沒有就跳過。日期一律用台北時間。
+--   - 一般活動：結束滿 c_retention_general；定期活動（is_recurring）：結束滿 c_retention_recurring。
+--     「滿」＝ 結束日＋期限 <= 今天（例：2026-01-26 結束，3 年後的 2029-01-26 當天到期）。
+--   - 不論是否封存都適用；排除 canary 監控活動；已清除過（purged_at 有值）不再處理。
+-- 步驟：
+--   1. （非預覽才做）替所有「已結束、尚未清除、還沒有快照」的活動補快照（不論是否到期）。
+--   2. 找出到期活動；預覽只回傳清單與各表將刪筆數，不刪任何東西。
+--   3. （非預覽）逐場：確認快照 → 刪除 head_leader、car_assignments、chores、registrations、
+--      registration_changes、event_donors → 寫 event_purge_log → 設 events.purged_at。
+--      每場用 BEGIN…EXCEPTION 包住，一場失敗只回滾那一場，不影響其他場。
+--   保留：events 本身、event_fields、event_sessions、event_session_fields、event_donor_fields、
+--         volunteer_event_access、event_stats_snapshots。
+-- 權限：只給排程與 SQL Editor 用（SECURITY DEFINER；已 REVOKE PUBLIC／anon／authenticated）。
+-- ============================================================
+CREATE OR REPLACE FUNCTION purge_expired_event_data(p_dry_run boolean DEFAULT true)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  -- ★ 保存期限：分院要改就改這兩行（PostgreSQL interval 寫法，例如 '5 years'、'6 months'）
+  c_retention_general   CONSTANT interval := interval '3 years';   -- 一般活動：結束滿 3 年清除
+  c_retention_recurring CONSTANT interval := interval '3 months';  -- 定期活動（is_recurring）：結束滿 3 個月清除
+  -- canary 監控活動永遠不清
+  c_canary_event_id     CONSTANT uuid := 'ca000000-0000-0000-0000-000000000001';
+
+  v_today     date := (now() AT TIME ZONE 'Asia/Taipei')::date;
+  ev          record;
+  v_retention interval;
+  v_label     text;
+  v_counts    jsonb;
+  v_events    jsonb := '[]'::jsonb;
+  v_errors    jsonb := '[]'::jsonb;
+  v_snap_cnt  int := 0;
+  n_reg int; n_chg int; n_don int; n_car int; n_chore int; n_head int;
+BEGIN
+  -- ── 1. 補快照（預覽不做）─────────────────────────────────
+  IF NOT p_dry_run THEN
+    FOR ev IN
+      SELECT e.event_id
+        FROM events e
+       WHERE e.event_id <> c_canary_event_id
+         AND e.purged_at IS NULL
+         AND COALESCE(e.date_end, e.date_start) < v_today
+         AND NOT EXISTS (SELECT 1 FROM event_stats_snapshots s WHERE s.event_id = e.event_id)
+    LOOP
+      BEGIN
+        IF snapshot_event_stats(ev.event_id) THEN
+          v_snap_cnt := v_snap_cnt + 1;
+        END IF;
+      EXCEPTION WHEN OTHERS THEN
+        v_errors := v_errors || jsonb_build_object(
+          'event_id', ev.event_id, 'step', 'snapshot', 'error', SQLERRM);
+      END;
+    END LOOP;
+  END IF;
+
+  -- ── 2／3. 到期活動 ────────────────────────────────────────
+  FOR ev IN
+    SELECT e.event_id, e.name,
+           COALESCE(e.date_end, e.date_start) AS end_date,
+           COALESCE(e.is_recurring, false)    AS is_rec
+      FROM events e
+     WHERE e.event_id <> c_canary_event_id
+       AND e.purged_at IS NULL
+       AND COALESCE(e.date_end, e.date_start) IS NOT NULL
+       AND (COALESCE(e.date_end, e.date_start)
+            + CASE WHEN COALESCE(e.is_recurring, false)
+                   THEN c_retention_recurring ELSE c_retention_general END)::date <= v_today
+     ORDER BY COALESCE(e.date_end, e.date_start), e.name
+  LOOP
+    v_retention := CASE WHEN ev.is_rec THEN c_retention_recurring ELSE c_retention_general END;
+    v_label     := replace(v_retention::text, 'mons', 'months');  -- '3 years'／'3 months'
+
+    IF p_dry_run THEN
+      SELECT count(*) INTO n_reg   FROM registrations        WHERE event_id = ev.event_id;
+      SELECT count(*) INTO n_chg   FROM registration_changes WHERE event_id = ev.event_id;
+      SELECT count(*) INTO n_don   FROM event_donors         WHERE event_id = ev.event_id;
+      SELECT count(*) INTO n_car   FROM car_assignments      WHERE event_id = ev.event_id;
+      SELECT count(*) INTO n_chore FROM chores               WHERE event_id = ev.event_id;
+      SELECT count(*) INTO n_head  FROM head_leader          WHERE event_id = ev.event_id;
+      v_counts := jsonb_build_object(
+        'registrations', n_reg, 'registration_changes', n_chg, 'event_donors', n_don,
+        'car_assignments', n_car, 'chores', n_chore, 'head_leader', n_head);
+      v_events := v_events || jsonb_build_object(
+        'event_id', ev.event_id, 'name', ev.name, 'end_date', ev.end_date,
+        'recurring', ev.is_rec, 'retention', v_label, 'will_delete', v_counts);
+      CONTINUE;
+    END IF;
+
+    BEGIN
+      PERFORM snapshot_event_stats(ev.event_id);
+      IF NOT EXISTS (SELECT 1 FROM event_stats_snapshots WHERE event_id = ev.event_id) THEN
+        RAISE EXCEPTION '活動 % 沒有統計快照，不清除', ev.event_id;
+      END IF;
+
+      DELETE FROM head_leader          WHERE event_id = ev.event_id; GET DIAGNOSTICS n_head  = ROW_COUNT;
+      DELETE FROM car_assignments      WHERE event_id = ev.event_id; GET DIAGNOSTICS n_car   = ROW_COUNT;
+      DELETE FROM chores               WHERE event_id = ev.event_id; GET DIAGNOSTICS n_chore = ROW_COUNT;
+      DELETE FROM registrations        WHERE event_id = ev.event_id; GET DIAGNOSTICS n_reg   = ROW_COUNT;
+      DELETE FROM registration_changes WHERE event_id = ev.event_id; GET DIAGNOSTICS n_chg   = ROW_COUNT;
+      DELETE FROM event_donors         WHERE event_id = ev.event_id; GET DIAGNOSTICS n_don   = ROW_COUNT;
+
+      v_counts := jsonb_build_object(
+        'registrations', n_reg, 'registration_changes', n_chg, 'event_donors', n_don,
+        'car_assignments', n_car, 'chores', n_chore, 'head_leader', n_head);
+
+      INSERT INTO event_purge_log (event_id, event_name, retention, counts)
+      VALUES (ev.event_id, ev.name, v_label, v_counts);
+
+      UPDATE events SET purged_at = now() WHERE event_id = ev.event_id;
+
+      v_events := v_events || jsonb_build_object(
+        'event_id', ev.event_id, 'name', ev.name, 'end_date', ev.end_date,
+        'recurring', ev.is_rec, 'retention', v_label, 'deleted', v_counts);
+    EXCEPTION WHEN OTHERS THEN
+      v_errors := v_errors || jsonb_build_object(
+        'event_id', ev.event_id, 'name', ev.name, 'step', 'purge', 'error', SQLERRM);
+    END;
+  END LOOP;
+
+  RETURN jsonb_build_object(
+    'dry_run',            p_dry_run,
+    'today_taipei',       v_today,
+    'retention_general',  replace(c_retention_general::text, 'mons', 'months'),
+    'retention_recurring', replace(c_retention_recurring::text, 'mons', 'months'),
+    'snapshots_created',  v_snap_cnt,
+    'event_count',        jsonb_array_length(v_events),
+    'events',             v_events,
+    'errors',             v_errors
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION purge_expired_event_data(boolean) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION purge_expired_event_data(boolean) FROM anon, authenticated;
+
 -- ------------------------------------------------------------
--- [86/86] 第八階段收尾：確認第八階段函式已生效
+-- [86/101] 第八階段收尾：確認第八階段函式已生效
 -- ------------------------------------------------------------
 -- SELECT proname FROM pg_proc WHERE proname IN (
 --   'get_car_by_token','get_leader_cars','checkin_car_member','checkin_all_car',
@@ -5907,7 +6169,7 @@ REVOKE EXECUTE ON FUNCTION auto_lock_events() FROM anon, authenticated;
 -- );
 
 -- ------------------------------------------------------------
--- [87/87] add_donor_dayof_fields.sql（2026-07-22 追加，回山活動功德主通知功能）
+-- [87/101] add_donor_dayof_fields.sql（2026-07-22 追加，回山活動功德主通知功能）
 -- ------------------------------------------------------------
 -- 回山活動功德主通知：當天資訊管理欄位
 -- 1. events.has_donor_notify：獨立開關，控制「功德主通知」功能是否開放（任何 event_type 皆可用）
@@ -5916,7 +6178,7 @@ REVOKE EXECUTE ON FUNCTION auto_lock_events() FROM anon, authenticated;
 --    「合影波次」不新增欄位，沿用既有 event_donor_fields 自訂欄位機制（field_key: photo_wave）。
 --
 -- 注意：event_donors 的 anon 權限修復（fix_event_donors_anon_leak.sql）不排在這裡——
--- 那件事在 [52/81] fix_rls_clean.sql 就已經做過了（DROP POLICY + REVOKE event_donors 的
+-- 那件事在 [52/101] fix_rls_clean.sql 就已經做過了（DROP POLICY + REVOKE event_donors 的
 -- anon 權限），這裡再排一次是重複定義。fix_event_donors_anon_leak.sql 保留為獨立小工具，
 -- 只給「只跑過 schema.sql、沒跑完整套 migration」的舊環境單獨執行救急用，見該檔案開頭註解。
 
@@ -5929,7 +6191,7 @@ COMMENT ON COLUMN event_donors.lunch_table       IS '活動當天午齋桌次（
 COMMENT ON COLUMN event_donors.is_table_leader   IS '是否為該桌桌長（發送當天通知時，桌長會額外收到一則全桌名單訊息）';
 
 -- ------------------------------------------------------------
--- [88/88] add_multiday_transport_and_small_overrides.sql（2026-08-04 追加，多日回山排車＋大車移小車持久化）
+-- [88/101] add_multiday_transport_and_small_overrides.sql（2026-08-04 追加，多日回山排車＋大車移小車持久化）
 -- ------------------------------------------------------------
 -- 多日回山排車：events.multi_day_transport 開關 + car_assignments.service_date（車輛服務日期）。
 -- 大車移小車持久化：新表 car_small_overrides，取代原本只存在前端 state 的 guestSmallOverrides。
@@ -5959,7 +6221,7 @@ CREATE POLICY "auth full access on car_small_overrides" ON car_small_overrides
 GRANT ALL ON car_small_overrides TO authenticated;
 
 -- ------------------------------------------------------------
--- [89/89] add_multi_slot_transport.sql（2026-08-09 追加，多日回山活動分時段）
+-- [89/101] add_multi_slot_transport.sql（2026-08-09 追加，多日回山活動分時段）
 -- ------------------------------------------------------------
 -- 巢狀在 multi_day_transport 底下的分時段子選項：開啟後報名表單改用每日
 -- 去程/回程時段題，取代 attend_dates；排車頁 car_assignments 多一層 time_slot
@@ -5976,7 +6238,7 @@ CREATE INDEX IF NOT EXISTS idx_car_assignments_event_date_dir_slot
   ON car_assignments(event_id, service_date, direction, time_slot);
 
 -- ------------------------------------------------------------
--- [90/90] add_other_date_bucket.sql（2026-08-10 追加，排車其他日期分頁＋分時段彈性選項）
+-- [90/101] add_other_date_bucket.sql（2026-08-10 追加，排車其他日期分頁＋分時段彈性選項）
 -- ------------------------------------------------------------
 -- 分時段彈性選項：events.up_slot_options／down_slot_options 改後台可勾選，NULL=沿用舊寫死預設。
 -- 「其他日期」分頁：car_assignments.is_other_date 標記（service_date 固定 NULL，不分時段/大小車）。
@@ -6008,11 +6270,11 @@ CREATE POLICY "auth full access on registration_bucket_overrides" ON registratio
 GRANT ALL ON registration_bucket_overrides TO authenticated;
 
 -- ------------------------------------------------------------
--- 第十階段收尾：確認 rpc_car.sql 已用 service_date 重新部署（本檔案上方 [82/86] 區塊即為最新版）
+-- 第十階段收尾：確認 rpc_car.sql 已用 service_date 重新部署（本檔案上方 [82/101] 區塊即為最新版）
 -- ------------------------------------------------------------
 
 -- ------------------------------------------------------------
--- [91/91] add_evening_down_slot.sql（2026-08-12 追加，分時段回程新增「晚上」選項）
+-- [91/101] add_evening_down_slot.sql（2026-08-12 追加，分時段回程新增「晚上」選項）
 -- ------------------------------------------------------------
 -- 職責：分時段回程加「晚上」選項（events.up_slot_options／down_slot_options 後台勾選新增
 -- 可選值，前端限定只有回程 down_slot_options 會出現「晚上」，去程 up_slot_options 不會）。
@@ -6024,7 +6286,7 @@ ALTER TABLE car_assignments
   CHECK (time_slot IS NULL OR time_slot IN ('上午','中午','下午','晚上'));
 
 -- ------------------------------------------------------------
--- [92/92] add_small_car_leader_service_date.sql（2026-08-25 追加，小車領隊連結限定單一天）
+-- [92/101] add_small_car_leader_service_date.sql（2026-08-25 追加，小車領隊連結限定單一天）
 -- ------------------------------------------------------------
 -- 職責：head_leader 新增可為空的 service_date 欄位（NULL＝不限定，維持原本行為，
 -- 向下相容單日活動與舊資料）。get_all_cars_progress_by_token／get_head_leader_by_token
@@ -6036,7 +6298,7 @@ COMMENT ON COLUMN head_leader.service_date IS
   '小車領隊限定的服務日期（僅 type=small_car 時有意義）；NULL = 不限定，整場活動每天都能用（原本行為，向下相容）';
 
 -- ------------------------------------------------------------
--- [93/93] add_session_field_target_sessions.sql（2026-07-20 追加，場次共用子欄位可鎖定只在特定場次顯示；2026-09-02 回填合併——這項當初漏掉，見下方 has_dormitory 之後的說明）
+-- [93/101] add_session_field_target_sessions.sql（2026-07-20 追加，場次共用子欄位可鎖定只在特定場次顯示；2026-09-02 回填合併——這項當初漏掉，見下方 has_dormitory 之後的說明）
 -- ------------------------------------------------------------
 -- 職責：event_session_fields 新增 show_if_session_ids，有值時只在指定場次顯示
 -- （忽略 show_if_period）；空陣列（預設）維持原本 show_if_period 邏輯，
@@ -6047,7 +6309,7 @@ COMMENT ON COLUMN head_leader.service_date IS
 ALTER TABLE event_session_fields ADD COLUMN IF NOT EXISTS show_if_session_ids UUID[] DEFAULT '{}'::uuid[];
 
 -- ------------------------------------------------------------
--- [94/94] add_has_dormitory_flag.sql（2026-08-30 追加，寮號欄位改成依活動開關顯示）
+-- [94/101] add_has_dormitory_flag.sql（2026-08-30 追加，寮號欄位改成依活動開關顯示）
 -- ------------------------------------------------------------
 -- 職責：新增 events.has_dormitory（此活動是否需要住宿安排，預設 false），
 -- 跟既有 show_dormitory_to_public（控制學員/領隊端可見度）刻意獨立，避免
@@ -6075,16 +6337,16 @@ AND has_dormitory = false;
 -- 每一項檔名，逐一比對本檔案內有沒有對應的 [N/N] 標記，找出兩項先前漏掉、
 -- 沒人發現的落差：
 --   1. 第 80 項 add_session_field_target_sessions.sql（2026-07-20）——
---      漏了超過一個月都沒人發現，這次補進上面 [93/93]。
+--      漏了超過一個月都沒人發現，這次補進上面 [93/101]。
 --   2. 第 91 項 add_has_dormitory_flag.sql（2026-08-30）——當初新增時
---      MIGRATION_ORDER.md 就已經記錄「尚未併入本檔案」，這次補進上面 [94/94]。
+--      MIGRATION_ORDER.md 就已經記錄「尚未併入本檔案」，這次補進上面 [94/101]。
 -- 已確認除了測試／除錯用檔案（debug_identity_values.sql 等，MIGRATION_ORDER.md
 -- 已註明新環境不用跑）之外，MIGRATION_ORDER.md 列出的每一項現在都有對應
 -- [N/N] 標記，沒有其他遺漏。
 -- ============================================================
 
 -- ------------------------------------------------------------
--- [95/95] add_mountain_approval.sql（2026-11-14 追加，山上審核：活動開關＋報名審核狀態欄位）
+-- [95/101] add_mountain_approval.sql（2026-11-14 追加，山上審核：活動開關＋報名審核狀態欄位）
 -- ------------------------------------------------------------
 -- ============================================================
 -- add_mountain_approval.sql（2026-11-14，山上審核功能）
@@ -6123,14 +6385,14 @@ COMMENT ON COLUMN registrations.approval_updated_at IS '最後一次修改審核
 COMMENT ON COLUMN registrations.approval_updated_by IS '最後一次修改審核狀態的後台帳號 email';
 
 -- ------------------------------------------------------------
--- [96/96] add_event_auto_lock.sql（2026-11-15 追加，自動停止異動：events.auto_lock_at＋pg_cron 每 5 分鐘；auto_lock_events() 定義在上方 [85/86] rpc_events.sql 段落）
+-- [96/101] add_event_auto_lock.sql（2026-11-15 追加，自動停止異動：events.auto_lock_at＋pg_cron 每 5 分鐘；auto_lock_events() 定義在上方 [85/101] rpc_events.sql 段落）
 -- ------------------------------------------------------------
 -- ============================================================
 -- add_event_auto_lock.sql（2026-11-15，自動停止異動）
 -- 職責：events 加 auto_lock_at，並排 pg_cron 工作每 5 分鐘呼叫 auto_lock_events()。
 -- ⚠️ 執行順序：先跑 rpc_events.sql（建立 auto_lock_events 函式），再跑本檔。
 -- 可重複執行：ADD COLUMN IF NOT EXISTS；排程先 unschedule 同名工作再 schedule。
--- pg_cron：正式環境已啟用；全新環境在 full_setup_all_in_one.sql [47/81] 已
+-- pg_cron：正式環境已啟用；全新環境在 full_setup_all_in_one.sql [47/101] 已
 --   CREATE EXTENSION IF NOT EXISTS pg_cron，本檔不重複。
 -- ============================================================
 
@@ -6150,3 +6412,1261 @@ SELECT cron.schedule(
   '*/5 * * * *',  -- 每 5 分鐘（與時區無關）
   $$SELECT auto_lock_events();$$
 );
+
+-- ------------------------------------------------------------
+-- [97/101] add_car_change_ack.sql（2026-12-07 追加，排車後報名異動提醒：registration_changes.car_acked_at）
+-- ------------------------------------------------------------
+-- ============================================================
+-- add_car_change_ack.sql（2026-12-07，排車後報名異動提醒）
+-- 職責：registration_changes 加 car_acked_at，記錄排車頁「已確認」這筆異動的時間。
+--   排車頁會把「排車存檔之後才異動／取消、且 car_acked_at 為空」的紀錄標成提醒；
+--   師父按「已確認」只寫這個欄位，不移車、不儲存排車。
+-- 只加一個可空欄位：不加觸發器、不加新表、不改任何 GRANT／POLICY
+--   （沿用既有政策：authenticated 完整存取、anon 只能 INSERT）。
+-- 可重複執行：ADD COLUMN IF NOT EXISTS。
+-- ============================================================
+
+ALTER TABLE registration_changes ADD COLUMN IF NOT EXISTS car_acked_at TIMESTAMPTZ;
+COMMENT ON COLUMN registration_changes.car_acked_at IS '排車頁「排車後異動提醒」按下已確認的時間（NULL=尚未確認）；只影響排車頁提醒，不影響 LINE 通知（notified_at）';
+
+-- ------------------------------------------------------------
+-- [98/101] add_event_archive_and_retention.sql（2026-12-07 追加，活動封存＋報名個資保存期限：events 三欄、event_stats_snapshots、event_purge_log、pg_cron 每天台北 03:17；函式定義在上方 [85/101] rpc_events.sql 段落）
+-- ------------------------------------------------------------
+-- ============================================================
+-- add_event_archive_and_retention.sql（2026-12-07，活動封存＋報名個資保存期限）
+-- 職責：
+--   1. events 加 archived_at／archived_prev_status／purged_at（封存與清除狀態）。
+--   2. 新表 event_stats_snapshots（不含個資的統計快照，與綜合看板共用）、
+--      event_purge_log（清除紀錄）。兩表啟用 RLS：authenticated 只能讀；anon 沒有權限；
+--      寫入只透過 rpc_events.sql 的 SECURITY DEFINER 函式。
+--   3. pg_cron 工作「purge_expired_event_data」每天台北時間 03:17 執行
+--      purge_expired_event_data(false)（pg_cron 用 UTC，所以寫 '17 19 * * *'）。
+-- ⚠️ 執行順序：先跑 rpc_events.sql（建立 snapshot_event_stats／purge_expired_event_data），
+--   再跑本檔。函式是 plpgsql，表還不存在時也能先建立；本檔最後才排程，排上時函式已存在。
+-- ⚠️ 排程第一次執行前，請先跑 preview_event_purge.sql 看會清掉哪些活動；
+--   若要先暫停：SELECT cron.unschedule('purge_expired_event_data');
+-- 可重複執行：ADD COLUMN IF NOT EXISTS／CREATE TABLE IF NOT EXISTS／DROP POLICY IF EXISTS；
+--   排程先 unschedule 同名工作再 schedule。
+-- pg_cron：正式環境已啟用；全新環境在 full_setup_all_in_one.sql [47/101] 已
+--   CREATE EXTENSION IF NOT EXISTS pg_cron，本檔不重複。
+-- ============================================================
+
+-- ── 1. events 新欄位 ────────────────────────────────────────
+ALTER TABLE events ADD COLUMN IF NOT EXISTS archived_at          TIMESTAMPTZ;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS archived_prev_status TEXT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS purged_at            TIMESTAMPTZ;
+
+COMMENT ON COLUMN events.archived_at          IS '封存時間（NULL=未封存）；封存的活動從後台清單與報名頁隱藏，資料全部保留，可取消封存';
+COMMENT ON COLUMN events.archived_prev_status IS '封存前的 status，取消封存時還原（沒有就還原成 closed）';
+COMMENT ON COLUMN events.purged_at            IS '報名個資依保存期限清除的時間（NULL=尚未清除）；由 purge_expired_event_data() 設定';
+
+-- ── 2. 統計快照 ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS event_stats_snapshots (
+  event_id       UUID        PRIMARY KEY REFERENCES events(event_id) ON DELETE CASCADE,
+  schema_version INT         NOT NULL,
+  snapshot       JSONB       NOT NULL,
+  created_at     TIMESTAMPTZ DEFAULT now()
+);
+COMMENT ON TABLE event_stats_snapshots IS '活動統計快照（不含姓名、電話、學員編號、answers 原文）；由 snapshot_event_stats() 寫入';
+
+-- ── 3. 清除紀錄 ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS event_purge_log (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id   UUID,                    -- 不加外鍵：活動日後被永久刪除時紀錄仍保留
+  event_name TEXT,
+  retention  TEXT,                    -- '3 years'／'3 months'
+  counts     JSONB,                   -- 各表刪了幾筆
+  purged_at  TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_event_purge_log_event ON event_purge_log(event_id);
+COMMENT ON TABLE event_purge_log IS '報名個資保存期限清除紀錄；由 purge_expired_event_data() 寫入';
+
+-- ── 4. RLS：authenticated 只能讀；anon 沒有權限 ─────────────
+ALTER TABLE event_stats_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE event_purge_log       ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON event_stats_snapshots FROM anon, authenticated;
+REVOKE ALL ON event_purge_log       FROM anon, authenticated;
+GRANT SELECT ON event_stats_snapshots TO authenticated;
+GRANT SELECT ON event_purge_log       TO authenticated;
+
+DROP POLICY IF EXISTS "authenticated can read event_stats_snapshots" ON event_stats_snapshots;
+CREATE POLICY "authenticated can read event_stats_snapshots"
+  ON event_stats_snapshots FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS "authenticated can read event_purge_log" ON event_purge_log;
+CREATE POLICY "authenticated can read event_purge_log"
+  ON event_purge_log FOR SELECT TO authenticated USING (true);
+
+-- ── 5. 排程：每天台北 03:17（UTC 19:17）────────────────────
+DO $$
+BEGIN
+  PERFORM cron.unschedule('purge_expired_event_data');
+EXCEPTION WHEN OTHERS THEN
+  -- 第一次跑、還沒有這個工作會跳例外，直接略過
+  NULL;
+END $$;
+
+SELECT cron.schedule(
+  'purge_expired_event_data',
+  '17 19 * * *',  -- pg_cron 用 UTC：19:17 UTC = 台北 03:17
+  $$SELECT purge_expired_event_data(false);$$
+);
+
+-- ------------------------------------------------------------
+-- [99/101] add_dashboard_and_class_leaders.sql（2026-12-07 追加，綜合看板：events 目標人數／義工配比／去年對照活動、registration_changes 學員編號＋回填、class_leaders、dashboard_share_links）
+-- ------------------------------------------------------------
+-- ============================================================
+-- add_dashboard_and_class_leaders.sql（2026-12-07，綜合看板 第 1 批：資料庫結構）
+-- 職責：
+--   1. events 加 target_count（目標人數）、volunteer_ratio（義工配比）、
+--      compare_event_id（去年對照活動）。
+--   2. registration_changes 加 student_id、host_student_id（取消紀錄能對回是哪一位），
+--      並回填舊資料（只補 NULL，重跑不覆蓋）。
+--   3. 新表 class_leaders（班級幹部：班長／學長）。
+--   4. 新表 dashboard_share_links（分享看板網址，同時只有一條有效）。
+-- 函式在 rpc_dashboard.sql（本檔先跑，再跑 rpc_dashboard.sql）。
+-- 不動 event_stats_snapshots（已由 add_event_archive_and_retention.sql 建立）。
+-- 可重複執行：ADD COLUMN IF NOT EXISTS／CREATE TABLE IF NOT EXISTS／CHECK 先查 pg_constraint／
+--   DROP POLICY IF EXISTS；回填只補 NULL。
+-- ⚠️ 先跑本檔（與 rpc_dashboard.sql）再部署前端：前端寫取消紀錄時會帶 student_id／
+--   host_student_id，欄位不存在時紀錄會寫入失敗。
+-- ============================================================
+
+-- ── 1. events 新欄位 ────────────────────────────────────────
+ALTER TABLE events ADD COLUMN IF NOT EXISTS target_count     INTEGER;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS volunteer_ratio  INTEGER;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS compare_event_id UUID REFERENCES events(event_id) ON DELETE SET NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conrelid = 'events'::regclass AND conname = 'events_target_count_check') THEN
+    ALTER TABLE events ADD CONSTRAINT events_target_count_check CHECK (target_count > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conrelid = 'events'::regclass AND conname = 'events_volunteer_ratio_check') THEN
+    ALTER TABLE events ADD CONSTRAINT events_volunteer_ratio_check CHECK (volunteer_ratio > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conrelid = 'events'::regclass AND conname = 'events_compare_event_not_self') THEN
+    ALTER TABLE events ADD CONSTRAINT events_compare_event_not_self CHECK (compare_event_id <> event_id);
+  END IF;
+END $$;
+
+COMMENT ON COLUMN events.target_count     IS '綜合看板：目標人數（NULL=未設定）';
+COMMENT ON COLUMN events.volunteer_ratio  IS '綜合看板：義工配比的信眾那一邊，例如 6 代表 6：1；應有義工＝信眾報名人數÷配比，無條件進位（NULL=未設定）';
+COMMENT ON COLUMN events.compare_event_id IS '綜合看板：去年對照活動（畫去年同期曲線用；對照活動被刪除時自動設為 NULL）';
+
+-- ── 2. registration_changes 新欄位＋回填 ────────────────────
+ALTER TABLE registration_changes ADD COLUMN IF NOT EXISTS student_id      TEXT;
+ALTER TABLE registration_changes ADD COLUMN IF NOT EXISTS host_student_id TEXT;
+
+COMMENT ON COLUMN registration_changes.student_id      IS '被異動者的學員編號（訪客為 NULL；刻意不加外鍵，學員刪除後紀錄仍保留）';
+COMMENT ON COLUMN registration_changes.host_student_id IS '親友代報者的學員編號（刻意不加外鍵）';
+
+-- 回填 ①：報名還在 → 直接帶入（只補 NULL 的欄位）
+UPDATE registration_changes rc
+   SET student_id      = COALESCE(rc.student_id, r.student_id),
+       host_student_id = COALESCE(rc.host_student_id, r.host_student_id)
+  FROM registrations r
+ WHERE r.registration_id = rc.registration_id
+   AND ((rc.student_id IS NULL AND r.student_id IS NOT NULL)
+     OR (rc.host_student_id IS NULL AND r.host_student_id IS NOT NULL));
+
+-- 回填 ②：報名已不存在（已取消）→ 用姓名比對學員，只有唯一同名才補 student_id
+UPDATE registration_changes rc
+   SET student_id = u.student_id
+  FROM (
+    SELECT s.name, min(s.student_id) AS student_id
+      FROM students s
+     GROUP BY s.name
+    HAVING count(*) = 1
+  ) u
+ WHERE rc.student_id IS NULL
+   AND rc.host_student_id IS NULL
+   AND rc.student_name = u.name
+   AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.registration_id = rc.registration_id);
+
+CREATE INDEX IF NOT EXISTS idx_reg_changes_event_student ON registration_changes(event_id, student_id);
+
+-- anon 對 registration_changes 的 INSERT 是表層級 GRANT（registration_tracking_setup.sql：
+-- GRANT INSERT ON registration_changes TO anon），新欄位自動可寫，不需另外 GRANT。
+
+-- ── 3. class_leaders（班級幹部）─────────────────────────────
+CREATE TABLE IF NOT EXISTS class_leaders (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id TEXT        NOT NULL REFERENCES students(student_id) ON DELETE CASCADE,
+  class_name TEXT        NOT NULL,
+  group_name TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+COMMENT ON TABLE  class_leaders            IS '班級幹部：group_name 為 NULL＝班長；有值＝該組學長。職務與班級名單分開保存，重新匯入名單不會洗掉';
+COMMENT ON COLUMN class_leaders.group_name IS 'NULL＝班長；有值＝該組學長';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_class_leaders_role
+  ON class_leaders (student_id, class_name, COALESCE(group_name, ''));
+
+ALTER TABLE class_leaders ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON class_leaders FROM anon;
+GRANT ALL ON class_leaders TO authenticated;
+
+DROP POLICY IF EXISTS "authenticated full access on class_leaders" ON class_leaders;
+CREATE POLICY "authenticated full access on class_leaders"
+  ON class_leaders FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+-- ── 4. dashboard_share_links（分享看板網址）─────────────────
+CREATE TABLE IF NOT EXISTS dashboard_share_links (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  token      TEXT        NOT NULL UNIQUE DEFAULT encode(gen_random_bytes(16), 'hex'),
+  created_at TIMESTAMPTZ DEFAULT now(),
+  revoked_at TIMESTAMPTZ
+);
+COMMENT ON TABLE  dashboard_share_links            IS '分享看板網址（不用登入，/dashboard-share/<token>）；同時只有一筆有效；寫入只透過 admin_regenerate_dashboard_share_link()';
+COMMENT ON COLUMN dashboard_share_links.revoked_at IS '作廢時間（NULL＝有效）';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_dashboard_share_links_active
+  ON dashboard_share_links ((true)) WHERE revoked_at IS NULL;
+
+ALTER TABLE dashboard_share_links ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON dashboard_share_links FROM anon, authenticated;
+GRANT SELECT ON dashboard_share_links TO authenticated;
+
+DROP POLICY IF EXISTS "authenticated can read dashboard_share_links" ON dashboard_share_links;
+CREATE POLICY "authenticated can read dashboard_share_links"
+  ON dashboard_share_links FOR SELECT TO authenticated USING (true);
+
+-- ------------------------------------------------------------
+-- [100/101] rpc_dashboard.sql（2026-12-07 追加，綜合看板資料庫函式主檔：推動看板、分享看板、刷卡頁幹部區）
+-- ------------------------------------------------------------
+-- ============================================================
+-- rpc_dashboard.sql（2026-12-07 建立，綜合看板 第 1 批）
+-- 職責：綜合看板（後台推動看板、分享看板、刷卡頁「我負責的班級」）資料庫函式主檔。
+--   本檔是下列函式唯一主檔，往後只在這裡原地修改；GRANT／REVOKE 寫在各函式定義旁邊。
+--
+--   內部用（不開放 anon／authenticated，只給本檔其他函式呼叫）：
+--     mask_name(text)                       姓名遮字（王明→王○、王小明→王○明）
+--     dashboard_session_ids(jsonb)          從 answers 取出場次 id 陣列
+--     dashboard_is_in_progress(uuid)        「進行中一般活動」判斷（2-3、2-4、2-6 共用）
+--     dashboard_event_rows(uuid)            每筆有效報名一列（格式同 snapshot_event_stats 的 rows，另加 is_member）
+--     dashboard_net_cancels(uuid)           淨取消（取消後沒再報名回來；2-1、2-6 共用）
+--     dashboard_roster()                    各班／各組在籍人數
+--     dashboard_compare(uuid)               去年對照活動的報名時間（已清除個資時改讀快照）
+--     dashboard_event_data(uuid)            看板資料（event、sessions、rows、net_cancels、roster）
+--   開放：
+--     admin_get_dashboard(uuid)                    authenticated（函式內檢查管理員）
+--     admin_regenerate_dashboard_share_link()      authenticated（函式內檢查管理員）
+--     public_dashboard_list(text)                  anon、authenticated（分享看板：活動清單）
+--     public_dashboard_event(text, uuid)           anon、authenticated（分享看板：單場資料，不含任何姓名）
+--     kiosk_get_leader_overview(text)              anon、authenticated（刷卡頁幹部區，只給遮名）
+--
+-- 個資原則：回傳 JSON 一律用 jsonb_build_object 明確組欄位，不用 SELECT * 或 to_jsonb(整列)。
+--   分享看板零姓名／學員編號；刷卡頁只給遮一字的姓名；只有 admin_get_dashboard 給跨班學員姓名。
+-- 前置：add_dashboard_and_class_leaders.sql（先跑）、add_event_archive_and_retention.sql。
+-- 可安全重跑：CREATE OR REPLACE。
+-- ============================================================
+
+
+-- ============================================================
+-- mask_name(p)：1 字原樣；2 字→首字＋○；3 字以上→首字＋(字數−2)個○＋末字；NULL 回 NULL
+-- ============================================================
+CREATE OR REPLACE FUNCTION mask_name(p text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT CASE
+           WHEN p IS NULL THEN NULL
+           WHEN char_length(p) <= 1 THEN p
+           WHEN char_length(p) = 2 THEN left(p, 1) || '○'
+           ELSE left(p, 1) || repeat('○', char_length(p) - 2) || right(p, 1)
+         END
+$$;
+
+REVOKE EXECUTE ON FUNCTION mask_name(text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION mask_name(text) FROM anon, authenticated;
+
+
+-- ============================================================
+-- dashboard_session_ids(answers)：answers.sessions 陣列裡的 session_id（沒有就空陣列）
+-- 寫法與 snapshot_event_stats() 的 session_ids 相同。
+-- ============================================================
+CREATE OR REPLACE FUNCTION dashboard_session_ids(p_answers jsonb)
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE((SELECT jsonb_agg(el->>'session_id')
+                     FROM jsonb_array_elements(
+                            CASE WHEN jsonb_typeof(p_answers->'sessions') = 'array'
+                                 THEN p_answers->'sessions' ELSE '[]'::jsonb END) el
+                    WHERE el->>'session_id' IS NOT NULL), '[]'::jsonb)
+$$;
+
+REVOKE EXECUTE ON FUNCTION dashboard_session_ids(jsonb) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION dashboard_session_ids(jsonb) FROM anon, authenticated;
+
+
+-- ============================================================
+-- dashboard_is_in_progress(event_id)：進行中的一般活動
+--   status='active'、is_recurring 不為 true、結束日（date_end，沒有用 date_start）≥ 台北今天、
+--   未封存、排除 canary 監控活動。
+-- ============================================================
+CREATE OR REPLACE FUNCTION dashboard_is_in_progress(p_event_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM events e
+     WHERE e.event_id = p_event_id
+       AND e.status = 'active'
+       AND e.is_recurring IS NOT TRUE
+       AND COALESCE(e.date_end, e.date_start) >= (now() AT TIME ZONE 'Asia/Taipei')::date
+       AND e.archived_at IS NULL
+       AND e.event_id <> 'ca000000-0000-0000-0000-000000000001'::uuid
+  )
+$$;
+
+REVOKE EXECUTE ON FUNCTION dashboard_is_in_progress(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION dashboard_is_in_progress(uuid) FROM anon, authenticated;
+
+
+-- ============================================================
+-- dashboard_event_rows(event_id)：每筆有效報名一列（不含姓名、學員編號、answers）
+--   組法與 rpc_events.sql 的 snapshot_event_stats() rows 完全相同（classes、groups、is_volunteer、
+--   is_guest、via_host、session_ids、registered_at），另加 is_member。
+--   ⚠️ 改這裡的判斷規則時，snapshot_event_stats() 也要同步改（test_dashboard.sql 第 3 項會比對兩邊）。
+--   is_member：本人是在籍學員（students.active 且有班級）。非在籍學員（A 開頭自動編號，沒有班級）
+--     雖然 active=true，但不算在籍，歸「非在籍學員」。
+-- ============================================================
+CREATE OR REPLACE FUNCTION dashboard_event_rows(p_event_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_identity_key text;
+  v_rows         jsonb;
+BEGIN
+  SELECT ef.field_key INTO v_identity_key
+    FROM event_fields ef
+   WHERE ef.event_id = p_event_id AND ef.dashboard_role = 'identity'
+   ORDER BY ef.sort_order
+   LIMIT 1;
+  v_identity_key := COALESCE(v_identity_key, 'identity');
+
+  WITH own AS (
+    SELECT sc.student_id, sc.class_name, sc.group_name
+      FROM student_classes sc
+      JOIN students s ON s.student_id = sc.student_id AND s.active
+  ),
+  r AS (
+    SELECT reg.student_id, reg.host_student_id, reg.answers, reg.registered_at,
+           CASE
+             WHEN reg.student_id IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM own o WHERE o.student_id = reg.student_id)
+               THEN reg.student_id
+             WHEN reg.host_student_id IS NOT NULL
+               THEN reg.host_student_id
+           END AS class_owner
+      FROM registrations reg
+     WHERE reg.event_id = p_event_id
+  )
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'classes', COALESCE((SELECT jsonb_agg(DISTINCT o.class_name)
+                                  FROM own o WHERE o.student_id = r.class_owner), '[]'::jsonb),
+           'groups',  COALESCE((SELECT jsonb_object_agg(o.class_name, o.group_name)
+                                  FROM own o
+                                 WHERE o.student_id = r.class_owner
+                                   AND o.group_name IS NOT NULL), '{}'::jsonb),
+           'is_volunteer', COALESCE(r.answers->>v_identity_key = '義工', false),
+           'is_guest',     r.student_id IS NULL,
+           'via_host',     r.host_student_id IS NOT NULL,
+           'is_member',    r.student_id IS NOT NULL
+                           AND EXISTS (SELECT 1 FROM own o WHERE o.student_id = r.student_id),
+           'session_ids',  dashboard_session_ids(r.answers),
+           'registered_at', r.registered_at
+         ) ORDER BY r.registered_at), '[]'::jsonb)
+    INTO v_rows
+    FROM r;
+
+  RETURN v_rows;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION dashboard_event_rows(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION dashboard_event_rows(uuid) FROM anon, authenticated;
+
+
+-- ============================================================
+-- dashboard_net_cancels(event_id)：淨取消（取消後沒再報名回來的人）
+-- 回傳陣列，每列 { classes, groups, is_guest, via_host, is_member, unmatched,
+--                  session_ids, cancelled_session_ids, cancelled_at, created_at }，不含姓名、學員編號。
+--
+-- 「人」的判斷（依序）：
+--   1. 紀錄有 student_id → 學員編號。
+--   2. registration_id 對得到現存報名 → 該報名的人。
+--   3. 訪客：姓名（answers.guest_name，沒有就去掉「（○○ 親友）」的 student_name）＋代報者編號
+--      （host_student_id；舊紀錄沒有時用 answers.host_name 唯一同名學員）。
+--   4. 同一筆報名（registration_id 相同）的其他紀錄已認出是誰 → 沿用。
+--   5. 舊紀錄：姓名比對目前報名者（學員 students.name、訪客 answers.guest_name）。
+--   6. 後台自建訪客（有 guest_name、不是親友）→ 訪客姓名；其他對不到 → unmatched=true（看板歸
+--      「無法分班（早期紀錄）」）。
+-- 整筆淨取消：此人有取消紀錄、目前在此活動沒有有效報名 → 一列，session_ids 空陣列；
+--   cancelled_session_ids＝最後一次取消時原本報的場次（多場次活動看單一場次時用）。
+-- 場次淨取消（events.multi_session）：此人目前仍有報名，但某場次曾被移除（modified 紀錄
+--   old 有、new 沒有；或取消後重報時沒再選）且目前報名不含 → 該場次一列（session_ids 只放那一場）。
+-- cancelled_at＝最後一次取消（移除）時間；created_at＝最早 created 紀錄（場次：最早選了該場的紀錄），沒有就 NULL。
+-- classes／groups：取消者本人在籍的班；本人沒班但有代報者 → 代報者的班；都沒有 → 空陣列。
+-- ============================================================
+CREATE OR REPLACE FUNCTION dashboard_net_cancels(p_event_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_multi  boolean;
+  v_result jsonb;
+BEGIN
+  SELECT COALESCE(e.multi_session, false) INTO v_multi FROM events e WHERE e.event_id = p_event_id;
+  IF NOT FOUND THEN
+    RETURN '[]'::jsonb;
+  END IF;
+
+  WITH own AS (
+    SELECT sc.student_id, sc.class_name, sc.group_name
+      FROM student_classes sc
+      JOIN students s ON s.student_id = sc.student_id AND s.active
+  ),
+  uniq_name AS (           -- 唯一同名的學員（舊紀錄比對用）
+    SELECT s.name, min(s.student_id) AS student_id
+      FROM students s
+     GROUP BY s.name
+    HAVING count(*) = 1
+  ),
+  cur AS (                 -- 目前的有效報名
+    SELECT r.registration_id, r.student_id, r.host_student_id, r.answers,
+           s.name                  AS sname,
+           r.answers->>'guest_name' AS gname,
+           CASE WHEN r.student_id IS NOT NULL THEN 'S:' || r.student_id
+                ELSE 'G:' || COALESCE(r.answers->>'guest_name', '') || '|' || COALESCE(r.host_student_id, '')
+           END AS pkey
+      FROM registrations r
+      LEFT JOIN students s ON s.student_id = r.student_id
+     WHERE r.event_id = p_event_id
+  ),
+  ch0 AS (
+    SELECT c.id, c.registration_id, c.change_type, c.changed_at, c.old_answers, c.new_answers,
+           c.student_id,
+           COALESCE(c.old_answers->>'guest_name', c.new_answers->>'guest_name',
+                    regexp_replace(c.student_name, '\s*[（(][^（()）]*親友[）)]\s*$', '')) AS bname,
+           COALESCE(c.host_student_id,
+                    (SELECT u.student_id FROM uniq_name u
+                      WHERE u.name = COALESCE(c.old_answers->>'host_name', c.new_answers->>'host_name'))) AS host_id,
+           (c.student_id IS NULL
+            AND (COALESCE(c.old_answers ? 'guest_name', false)
+                 OR COALESCE(c.new_answers ? 'guest_name', false)
+                 OR c.student_name ~ '親友[）)]\s*$')) AS guest_hint,
+           (c.student_id IS NULL
+            AND (c.host_student_id IS NOT NULL
+                 OR COALESCE(c.old_answers ? 'host_name', false)
+                 OR COALESCE(c.new_answers ? 'host_name', false)
+                 OR c.student_name ~ '親友[）)]\s*$')) AS friend_hint
+      FROM registration_changes c
+     WHERE c.event_id = p_event_id
+  ),
+  ch1 AS (
+    SELECT ch0.*,
+           CASE
+             WHEN ch0.student_id IS NOT NULL THEN 'S:' || ch0.student_id
+             WHEN cr.pkey IS NOT NULL       THEN cr.pkey
+             WHEN ch0.host_id IS NOT NULL   THEN 'G:' || COALESCE(ch0.bname, '') || '|' || ch0.host_id
+           END AS strong_key
+      FROM ch0
+      LEFT JOIN cur cr ON cr.registration_id = ch0.registration_id
+  ),
+  ch2 AS (
+    SELECT ch1.*,
+           COALESCE(
+             ch1.strong_key,
+             CASE WHEN ch1.registration_id IS NOT NULL
+                  THEN max(ch1.strong_key) OVER (PARTITION BY ch1.registration_id) END,
+             CASE WHEN NOT ch1.guest_hint
+                  THEN (SELECT min(cr.pkey) FROM cur cr WHERE cr.sname = ch1.bname) END,
+             (SELECT min(cr.pkey) FROM cur cr WHERE cr.student_id IS NULL AND cr.gname = ch1.bname),
+             CASE WHEN ch1.guest_hint AND NOT ch1.friend_hint
+                  THEN 'G:' || COALESCE(ch1.bname, '') || '|' END,
+             'N:' || COALESCE(ch1.bname, '')
+           ) AS pkey
+      FROM ch1
+  ),
+  people AS (
+    SELECT ch2.pkey,
+           max(ch2.changed_at) FILTER (WHERE ch2.change_type = 'cancelled') AS cancelled_at,
+           min(ch2.changed_at) FILTER (WHERE ch2.change_type = 'created')   AS created_at,
+           (array_agg(ch2.old_answers ORDER BY ch2.changed_at DESC)
+              FILTER (WHERE ch2.change_type = 'cancelled'))[1]               AS last_old,
+           max(ch2.host_id)          AS host_id,
+           bool_or(ch2.guest_hint)   AS guest_hint,
+           bool_or(ch2.friend_hint)  AS friend_hint
+      FROM ch2
+     GROUP BY ch2.pkey
+  ),
+  info AS (
+    SELECT p.pkey,
+           CASE WHEN p.pkey LIKE 'S:%' THEN substr(p.pkey, 3) END AS sid,
+           CASE WHEN p.pkey LIKE 'S:%' THEN NULL
+                ELSE COALESCE((SELECT max(cr.host_student_id) FROM cur cr WHERE cr.pkey = p.pkey),
+                              p.host_id,
+                              CASE WHEN p.pkey LIKE 'G:%'
+                                   THEN NULLIF(substring(p.pkey FROM '\|([^|]*)$'), '') END)
+           END AS host,
+           COALESCE(p.guest_hint, false)  AS guest_hint,
+           COALESCE(p.friend_hint, false) AS friend_hint
+      FROM people p
+  ),
+  whole AS (               -- 整筆淨取消
+    SELECT p.pkey,
+           '[]'::jsonb AS session_ids,
+           CASE WHEN v_multi THEN dashboard_session_ids(p.last_old) ELSE '[]'::jsonb END AS cancelled_session_ids,
+           p.cancelled_at,
+           p.created_at
+      FROM people p
+     WHERE p.cancelled_at IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM cur cr WHERE cr.pkey = p.pkey)
+  ),
+  sess_events AS (         -- 多場次：每次「移除場次」與「選了場次」
+    SELECT ch2.pkey, x.sid, 'removed'::text AS kind, ch2.changed_at
+      FROM ch2,
+           LATERAL (SELECT jsonb_array_elements_text(dashboard_session_ids(ch2.old_answers)) AS sid
+                    EXCEPT
+                    SELECT jsonb_array_elements_text(dashboard_session_ids(ch2.new_answers))) x
+     WHERE v_multi AND ch2.change_type IN ('modified', 'cancelled')
+    UNION ALL
+    SELECT ch2.pkey, x.sid, 'added'::text, ch2.changed_at
+      FROM ch2,
+           LATERAL jsonb_array_elements_text(dashboard_session_ids(ch2.new_answers)) x(sid)
+     WHERE v_multi AND ch2.change_type IN ('created', 'modified')
+  ),
+  cur_sess AS (
+    SELECT cr.pkey, x.sid
+      FROM cur cr,
+           LATERAL jsonb_array_elements_text(dashboard_session_ids(cr.answers)) x(sid)
+  ),
+  sess_cancel AS (         -- 場次淨取消：人還在，但這一場被移除後沒再加回來
+    SELECT e.pkey, e.sid,
+           max(e.changed_at) FILTER (WHERE e.kind = 'removed') AS cancelled_at,
+           min(e.changed_at) FILTER (WHERE e.kind = 'added')   AS created_at
+      FROM sess_events e
+     WHERE EXISTS (SELECT 1 FROM cur cr WHERE cr.pkey = e.pkey)
+       AND NOT EXISTS (SELECT 1 FROM cur_sess cs WHERE cs.pkey = e.pkey AND cs.sid = e.sid)
+     GROUP BY e.pkey, e.sid
+    HAVING max(e.changed_at) FILTER (WHERE e.kind = 'removed') IS NOT NULL
+  ),
+  nc AS (
+    SELECT w.pkey, w.session_ids, w.cancelled_session_ids, w.cancelled_at, w.created_at
+      FROM whole w
+    UNION ALL
+    SELECT sc.pkey, jsonb_build_array(sc.sid), '[]'::jsonb, sc.cancelled_at, sc.created_at
+      FROM sess_cancel sc
+  ),
+  nc2 AS (
+    SELECT nc.*, i.sid, i.host, i.guest_hint, i.friend_hint,
+           (nc.pkey LIKE 'N:%') AS unmatched,
+           CASE
+             WHEN i.sid IS NOT NULL AND EXISTS (SELECT 1 FROM own o WHERE o.student_id = i.sid) THEN i.sid
+             WHEN i.host IS NOT NULL THEN i.host
+           END AS class_owner
+      FROM nc
+      JOIN info i ON i.pkey = nc.pkey
+  )
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'classes', COALESCE((SELECT jsonb_agg(DISTINCT o.class_name)
+                                  FROM own o WHERE o.student_id = n.class_owner), '[]'::jsonb),
+           'groups',  COALESCE((SELECT jsonb_object_agg(o.class_name, o.group_name)
+                                  FROM own o
+                                 WHERE o.student_id = n.class_owner
+                                   AND o.group_name IS NOT NULL), '{}'::jsonb),
+           'is_guest',  n.sid IS NULL AND (NOT n.unmatched OR n.guest_hint),
+           'via_host',  n.host IS NOT NULL OR (n.unmatched AND n.friend_hint),
+           'is_member', n.sid IS NOT NULL AND EXISTS (SELECT 1 FROM own o WHERE o.student_id = n.sid),
+           'unmatched', n.unmatched AND n.class_owner IS NULL,
+           'session_ids',           n.session_ids,
+           'cancelled_session_ids', n.cancelled_session_ids,
+           'cancelled_at', n.cancelled_at,
+           'created_at',   n.created_at
+         ) ORDER BY n.cancelled_at), '[]'::jsonb)
+    INTO v_result
+    FROM nc2 n;
+
+  RETURN v_result;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION dashboard_net_cancels(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION dashboard_net_cancels(uuid) FROM anon, authenticated;
+
+
+-- ============================================================
+-- dashboard_roster()：{ 班名: { total: n, groups: { 組名: n } } }（在籍學員：active 且有班級）
+-- ============================================================
+CREATE OR REPLACE FUNCTION dashboard_roster()
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH own AS (
+    SELECT sc.student_id, sc.class_name, sc.group_name
+      FROM student_classes sc
+      JOIN students s ON s.student_id = sc.student_id AND s.active
+  )
+  SELECT COALESCE(jsonb_object_agg(c.class_name, jsonb_build_object(
+           'total',  c.total,
+           'groups', COALESCE((SELECT jsonb_object_agg(g.group_name, g.cnt)
+                                 FROM (SELECT o.group_name, count(DISTINCT o.student_id) AS cnt
+                                         FROM own o
+                                        WHERE o.class_name = c.class_name AND o.group_name IS NOT NULL
+                                        GROUP BY o.group_name) g), '{}'::jsonb)
+         )), '{}'::jsonb)
+    FROM (SELECT o.class_name, count(DISTINCT o.student_id) AS total
+            FROM own o
+           GROUP BY o.class_name) c
+$$;
+
+REVOKE EXECUTE ON FUNCTION dashboard_roster() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION dashboard_roster() FROM anon, authenticated;
+
+
+-- ============================================================
+-- dashboard_compare(event_id)：去年對照活動 { event_id, name, date_start, registered_at: [...] }
+--   對照活動已清除個資（purged_at 有值）→ 改讀 event_stats_snapshots 的 rows.registered_at；
+--   沒設對照活動、對照活動不存在、已清除又沒有快照 → NULL。
+-- ============================================================
+CREATE OR REPLACE FUNCTION dashboard_compare(p_event_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_cmp_id uuid;
+  v_cmp    record;
+  v_times  jsonb;
+BEGIN
+  SELECT e.compare_event_id INTO v_cmp_id FROM events e WHERE e.event_id = p_event_id;
+  IF v_cmp_id IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT e.event_id, e.name, e.date_start, e.purged_at INTO v_cmp
+    FROM events e WHERE e.event_id = v_cmp_id;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  IF v_cmp.purged_at IS NOT NULL THEN
+    SELECT (SELECT COALESCE(jsonb_agg(el->'registered_at' ORDER BY el->>'registered_at'), '[]'::jsonb)
+              FROM jsonb_array_elements(
+                     CASE WHEN jsonb_typeof(sn.snapshot->'rows') = 'array'
+                          THEN sn.snapshot->'rows' ELSE '[]'::jsonb END) el
+             WHERE el->>'registered_at' IS NOT NULL)
+      INTO v_times
+      FROM event_stats_snapshots sn
+     WHERE sn.event_id = v_cmp_id;
+    IF NOT FOUND THEN
+      RETURN NULL;
+    END IF;
+  ELSE
+    SELECT COALESCE(jsonb_agg(to_jsonb(r.registered_at) ORDER BY r.registered_at), '[]'::jsonb)
+      INTO v_times
+      FROM registrations r
+     WHERE r.event_id = v_cmp_id;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'event_id',      v_cmp.event_id,
+    'name',          v_cmp.name,
+    'date_start',    v_cmp.date_start,
+    'registered_at', v_times
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION dashboard_compare(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION dashboard_compare(uuid) FROM anon, authenticated;
+
+
+-- ============================================================
+-- 2-1 dashboard_event_data(event_id)：看板資料（內部用，不開放）
+--   { event: {...}, sessions: [...], rows: [...], net_cancels: [...], roster: {...} }
+--   找不到活動回 NULL。
+-- ============================================================
+CREATE OR REPLACE FUNCTION dashboard_event_data(p_event_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_ev       record;
+  v_has_id   boolean;
+  v_sessions jsonb;
+BEGIN
+  SELECT e.event_id, e.name, e.date_start, e.date_end, e.multi_session, e.target_count,
+         e.volunteer_ratio, e.auto_lock_at, e.locked, e.compare_event_id, e.purged_at, e.created_at
+    INTO v_ev
+    FROM events e
+   WHERE e.event_id = p_event_id;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT EXISTS (SELECT 1 FROM event_fields ef
+                  WHERE ef.event_id = p_event_id
+                    AND (ef.dashboard_role = 'identity' OR ef.field_key = 'identity'))
+    INTO v_has_id;
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'session_id',  es.session_id,
+           'name',        es.dharma_name,
+           'date',        es.date,
+           'time_period', es.time_period,
+           'sort_order',  es.sort_order
+         ) ORDER BY es.sort_order, es.date, es.time_period), '[]'::jsonb)
+    INTO v_sessions
+    FROM event_sessions es
+   WHERE es.event_id = p_event_id;
+
+  RETURN jsonb_build_object(
+    'event', jsonb_build_object(
+      'event_id',           v_ev.event_id,
+      'name',               v_ev.name,
+      'date_start',         v_ev.date_start,
+      'date_end',           v_ev.date_end,
+      'multi_session',      COALESCE(v_ev.multi_session, false),
+      'target_count',       v_ev.target_count,
+      'volunteer_ratio',    v_ev.volunteer_ratio,
+      'auto_lock_at',       v_ev.auto_lock_at,
+      'locked',             COALESCE(v_ev.locked, false),
+      'compare_event_id',   v_ev.compare_event_id,
+      'purged_at',          v_ev.purged_at,
+      'created_at',         v_ev.created_at,
+      'has_identity_field', v_has_id
+    ),
+    'sessions',    v_sessions,
+    'rows',        dashboard_event_rows(p_event_id),
+    'net_cancels', dashboard_net_cancels(p_event_id),
+    'roster',      dashboard_roster()
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION dashboard_event_data(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION dashboard_event_data(uuid) FROM anon, authenticated;
+
+
+-- ============================================================
+-- 2-2 admin_get_dashboard(event_id)：後台推動看板（只限管理員）
+--   回傳 dashboard_event_data ＋ cross_class: { 班名: [姓名…] }（跨班學員，後台滑鼠提示用）
+--   ＋ compare（見 dashboard_compare）。
+-- ============================================================
+CREATE OR REPLACE FUNCTION admin_get_dashboard(p_event_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_data  jsonb;
+  v_cross jsonb;
+BEGIN
+  IF COALESCE(auth.jwt() -> 'app_metadata' ->> 'role', '') <> 'admin' THEN
+    RAISE EXCEPTION '只有管理員可以查看推動看板' USING ERRCODE = '42501';
+  END IF;
+
+  v_data := dashboard_event_data(p_event_id);
+  IF v_data IS NULL THEN
+    RAISE EXCEPTION '找不到這場活動，可能已被刪除' USING ERRCODE = 'P0002';
+  END IF;
+
+  WITH own AS (
+    SELECT sc.student_id, sc.class_name
+      FROM student_classes sc
+      JOIN students s ON s.student_id = sc.student_id AND s.active
+  ),
+  r AS (
+    SELECT COALESCE(s.name,
+                    COALESCE(reg.answers->>'guest_name', '訪客')
+                    || CASE WHEN reg.host_student_id IS NOT NULL
+                            THEN '（' || COALESCE(h.name, reg.answers->>'host_name', '') || ' 親友）'
+                            ELSE '' END) AS disp,
+           CASE
+             WHEN reg.student_id IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM own o WHERE o.student_id = reg.student_id)
+               THEN reg.student_id
+             WHEN reg.host_student_id IS NOT NULL
+               THEN reg.host_student_id
+           END AS class_owner
+      FROM registrations reg
+      LEFT JOIN students s ON s.student_id = reg.student_id
+      LEFT JOIN students h ON h.student_id = reg.host_student_id
+     WHERE reg.event_id = p_event_id
+  ),
+  rc AS (
+    SELECT r.disp, array_agg(DISTINCT o.class_name) AS cls
+      FROM r JOIN own o ON o.student_id = r.class_owner
+     GROUP BY r.disp, r.class_owner
+  )
+  SELECT COALESCE(jsonb_object_agg(t.class_name, t.names), '{}'::jsonb)
+    INTO v_cross
+    FROM (SELECT c.class_name, jsonb_agg(rc.disp ORDER BY rc.disp) AS names
+            FROM rc, unnest(rc.cls) AS c(class_name)
+           WHERE array_length(rc.cls, 1) > 1
+           GROUP BY c.class_name) t;
+
+  RETURN v_data || jsonb_build_object(
+    'cross_class', v_cross,
+    'compare',     dashboard_compare(p_event_id)
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION admin_get_dashboard(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION admin_get_dashboard(uuid) FROM anon;
+GRANT  EXECUTE ON FUNCTION admin_get_dashboard(uuid) TO authenticated;
+
+
+-- ============================================================
+-- 2-3 public_dashboard_list(token)：分享看板的活動清單（不用登入）
+--   token 不存在或已作廢 → {"valid": false}
+--   有效 → {"valid": true, "events": [{event_id, name, date_start, date_end}…]}（進行中一般活動，依開始日）
+-- ============================================================
+CREATE OR REPLACE FUNCTION public_dashboard_list(p_token text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_events jsonb;
+BEGIN
+  IF p_token IS NULL OR NOT EXISTS (
+       SELECT 1 FROM dashboard_share_links l
+        WHERE l.token = p_token AND l.revoked_at IS NULL) THEN
+    RETURN jsonb_build_object('valid', false);
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'event_id',   e.event_id,
+           'name',       e.name,
+           'date_start', e.date_start,
+           'date_end',   e.date_end
+         ) ORDER BY e.date_start, e.name), '[]'::jsonb)
+    INTO v_events
+    FROM events e
+   WHERE dashboard_is_in_progress(e.event_id);
+
+  RETURN jsonb_build_object('valid', true, 'events', v_events);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public_dashboard_list(text) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public_dashboard_list(text) TO anon, authenticated;
+
+
+-- ============================================================
+-- 2-4 public_dashboard_event(token, event_id)：分享看板單場資料（不用登入，不含任何姓名）
+--   token 無效／已作廢、活動不是進行中 → {"valid": false}
+--   有效 → dashboard_event_data ＋ compare ＋ cross_class_counts: { 班名: 跨班人數 } ＋ valid: true
+-- ============================================================
+CREATE OR REPLACE FUNCTION public_dashboard_event(p_token text, p_event_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_data   jsonb;
+  v_counts jsonb;
+BEGIN
+  IF p_token IS NULL OR NOT EXISTS (
+       SELECT 1 FROM dashboard_share_links l
+        WHERE l.token = p_token AND l.revoked_at IS NULL) THEN
+    RETURN jsonb_build_object('valid', false);
+  END IF;
+  IF p_event_id IS NULL OR NOT dashboard_is_in_progress(p_event_id) THEN
+    RETURN jsonb_build_object('valid', false);
+  END IF;
+
+  v_data := dashboard_event_data(p_event_id);
+  IF v_data IS NULL THEN
+    RETURN jsonb_build_object('valid', false);
+  END IF;
+
+  SELECT COALESCE(jsonb_object_agg(t.class_name, t.cnt), '{}'::jsonb)
+    INTO v_counts
+    FROM (SELECT c.class_name, count(*) AS cnt
+            FROM jsonb_array_elements(v_data->'rows') rw,
+                 LATERAL jsonb_array_elements_text(rw->'classes') AS c(class_name)
+           WHERE jsonb_array_length(rw->'classes') > 1
+           GROUP BY c.class_name) t;
+
+  RETURN v_data || jsonb_build_object(
+    'valid',              true,
+    'compare',            dashboard_compare(p_event_id),
+    'cross_class_counts', v_counts
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public_dashboard_event(text, uuid) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public_dashboard_event(text, uuid) TO anon, authenticated;
+
+
+-- ============================================================
+-- 2-5 admin_regenerate_dashboard_share_link()：作廢目前的分享網址並產生新的（只限管理員）
+--   回傳 {token, created_at}。第一次呼叫（還沒有網址）＝產生分享網址。
+-- ============================================================
+CREATE OR REPLACE FUNCTION admin_regenerate_dashboard_share_link()
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_token   text;
+  v_created timestamptz;
+BEGIN
+  IF COALESCE(auth.jwt() -> 'app_metadata' ->> 'role', '') <> 'admin' THEN
+    RAISE EXCEPTION '只有管理員可以重新產生分享網址' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE dashboard_share_links SET revoked_at = now() WHERE revoked_at IS NULL;
+
+  INSERT INTO dashboard_share_links DEFAULT VALUES
+  RETURNING token, created_at INTO v_token, v_created;
+
+  RETURN jsonb_build_object('token', v_token, 'created_at', v_created);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION admin_regenerate_dashboard_share_link() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION admin_regenerate_dashboard_share_link() FROM anon;
+GRANT  EXECUTE ON FUNCTION admin_regenerate_dashboard_share_link() TO authenticated;
+
+
+-- ============================================================
+-- 2-6 kiosk_get_leader_overview(student_id)：刷卡頁「我負責的班級」（不用登入，只給遮名）
+-- 回傳：
+--   { roles: [ { class_name, group_name, role: 'class_leader'|'group_leader',
+--                events: [ { event_id, name, date_start, date_end, multi_session, auto_lock_at, locked,
+--                            sessions: [...], roster_count, group_rosters: {組名: n}（班長才有，學長 NULL）,
+--                            registrations: [ {masked_name, group_name, session_ids} … ],
+--                            net_cancel_count, session_net_cancel_counts: {session_id: n}（多場次才有） } … ] } … ],
+--     missing_roles: [ {class_name, group_name} … ] }   ← 職務對應的班（組）已沒有任何在籍學員
+-- 規則：
+--   - 學員不存在或已停用 → roles 空。
+--   - 幹部本人已不在該班（組）→ 該職務不回傳（班還在時）。
+--   - 活動範圍同 dashboard_is_in_progress。
+--   - registrations：本人在範圍內的報名＋代報者在範圍內的親友報名（與看板「兩班都算」「親友算代報者班上」一致）。
+--   - 淨取消與看板共用 dashboard_net_cancels。
+--   - 完整姓名、學員編號、電話、LINE、answers 一律不回傳。
+-- ============================================================
+CREATE OR REPLACE FUNCTION kiosk_get_leader_overview(p_student_id text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_sid           text := NULLIF(btrim(p_student_id), '');
+  v_roles         jsonb := '[]'::jsonb;
+  v_missing       jsonb := '[]'::jsonb;
+  v_role          record;
+  v_ev            record;
+  v_events        jsonb;
+  v_nc_cache      jsonb := '{}'::jsonb;
+  v_nc            jsonb;
+  v_regs          jsonb;
+  v_roster        int;
+  v_group_rosters jsonb;
+  v_sessions      jsonb;
+  v_nc_count      int;
+  v_nc_by_session jsonb;
+BEGIN
+  IF v_sid IS NULL OR NOT EXISTS (SELECT 1 FROM students s WHERE s.student_id = v_sid AND s.active) THEN
+    RETURN jsonb_build_object('roles', '[]'::jsonb, 'missing_roles', '[]'::jsonb);
+  END IF;
+
+  FOR v_role IN
+    SELECT DISTINCT cl.class_name, cl.group_name,
+           EXISTS (SELECT 1 FROM student_classes sc
+                     JOIN students s ON s.student_id = sc.student_id AND s.active
+                    WHERE sc.class_name = cl.class_name
+                      AND (cl.group_name IS NULL OR sc.group_name = cl.group_name)) AS class_exists,
+           EXISTS (SELECT 1 FROM student_classes sc
+                    WHERE sc.student_id = v_sid
+                      AND sc.class_name = cl.class_name
+                      AND (cl.group_name IS NULL OR sc.group_name = cl.group_name)) AS leader_in
+      FROM class_leaders cl
+     WHERE cl.student_id = v_sid
+     ORDER BY cl.class_name, cl.group_name NULLS FIRST
+  LOOP
+    IF NOT v_role.class_exists THEN
+      v_missing := v_missing || jsonb_build_array(jsonb_build_object(
+                     'class_name', v_role.class_name, 'group_name', v_role.group_name));
+      CONTINUE;
+    END IF;
+    IF NOT v_role.leader_in THEN
+      CONTINUE;
+    END IF;
+
+    -- 在籍人數
+    SELECT count(DISTINCT sc.student_id) INTO v_roster
+      FROM student_classes sc
+      JOIN students s ON s.student_id = sc.student_id AND s.active
+     WHERE sc.class_name = v_role.class_name
+       AND (v_role.group_name IS NULL OR sc.group_name = v_role.group_name);
+
+    IF v_role.group_name IS NULL THEN
+      SELECT COALESCE(jsonb_object_agg(g.group_name, g.cnt), '{}'::jsonb) INTO v_group_rosters
+        FROM (SELECT sc.group_name, count(DISTINCT sc.student_id) AS cnt
+                FROM student_classes sc
+                JOIN students s ON s.student_id = sc.student_id AND s.active
+               WHERE sc.class_name = v_role.class_name AND sc.group_name IS NOT NULL
+               GROUP BY sc.group_name) g;
+    ELSE
+      v_group_rosters := NULL;
+    END IF;
+
+    v_events := '[]'::jsonb;
+    FOR v_ev IN
+      SELECT e.event_id, e.name, e.date_start, e.date_end, e.multi_session, e.auto_lock_at, e.locked
+        FROM events e
+       WHERE dashboard_is_in_progress(e.event_id)
+       ORDER BY e.date_start, e.name
+    LOOP
+      SELECT COALESCE(jsonb_agg(jsonb_build_object(
+               'session_id',  es.session_id,
+               'name',        es.dharma_name,
+               'date',        es.date,
+               'time_period', es.time_period,
+               'sort_order',  es.sort_order
+             ) ORDER BY es.sort_order, es.date, es.time_period), '[]'::jsonb)
+        INTO v_sessions
+        FROM event_sessions es
+       WHERE es.event_id = v_ev.event_id;
+
+      -- 本班（組）已報名（只給遮名、組別、場次）
+      WITH own AS (
+        SELECT DISTINCT ON (sc.student_id, sc.class_name) sc.student_id, sc.class_name, sc.group_name
+          FROM student_classes sc
+          JOIN students s ON s.student_id = sc.student_id AND s.active
+         ORDER BY sc.student_id, sc.class_name, sc.group_name NULLS LAST
+      ),
+      r AS (
+        SELECT reg.student_id, reg.answers, reg.registered_at,
+               CASE
+                 WHEN reg.student_id IS NOT NULL
+                      AND EXISTS (SELECT 1 FROM own o WHERE o.student_id = reg.student_id)
+                   THEN reg.student_id
+                 WHEN reg.host_student_id IS NOT NULL
+                   THEN reg.host_student_id
+               END AS class_owner
+          FROM registrations reg
+         WHERE reg.event_id = v_ev.event_id
+      )
+      SELECT COALESCE(jsonb_agg(jsonb_build_object(
+               'masked_name', mask_name(COALESCE(s.name, r.answers->>'guest_name', '訪客')),
+               'group_name',  o.group_name,
+               'session_ids', dashboard_session_ids(r.answers)
+             ) ORDER BY o.group_name NULLS LAST, r.registered_at), '[]'::jsonb)
+        INTO v_regs
+        FROM r
+        JOIN own o ON o.student_id = r.class_owner AND o.class_name = v_role.class_name
+        LEFT JOIN students s ON s.student_id = r.student_id
+       WHERE v_role.group_name IS NULL OR o.group_name = v_role.group_name;
+
+      -- 淨取消（同一場活動只算一次）
+      IF NOT (v_nc_cache ? v_ev.event_id::text) THEN
+        v_nc_cache := v_nc_cache || jsonb_build_object(v_ev.event_id::text, dashboard_net_cancels(v_ev.event_id));
+      END IF;
+      v_nc := v_nc_cache -> v_ev.event_id::text;
+
+      SELECT count(*) INTO v_nc_count
+        FROM jsonb_array_elements(v_nc) el
+       WHERE jsonb_array_length(el->'session_ids') = 0
+         AND el->'classes' ? v_role.class_name
+         AND (v_role.group_name IS NULL OR el->'groups'->>v_role.class_name = v_role.group_name);
+
+      IF COALESCE(v_ev.multi_session, false) THEN
+        SELECT COALESCE(jsonb_object_agg(es.session_id::text, (
+                 SELECT count(*)
+                   FROM jsonb_array_elements(v_nc) el
+                  WHERE el->'classes' ? v_role.class_name
+                    AND (v_role.group_name IS NULL OR el->'groups'->>v_role.class_name = v_role.group_name)
+                    AND (el->'session_ids' ? es.session_id::text
+                         OR (jsonb_array_length(el->'session_ids') = 0
+                             AND el->'cancelled_session_ids' ? es.session_id::text))
+               )), '{}'::jsonb)
+          INTO v_nc_by_session
+          FROM event_sessions es
+         WHERE es.event_id = v_ev.event_id;
+      ELSE
+        v_nc_by_session := NULL;
+      END IF;
+
+      v_events := v_events || jsonb_build_array(jsonb_build_object(
+        'event_id',                  v_ev.event_id,
+        'name',                      v_ev.name,
+        'date_start',                v_ev.date_start,
+        'date_end',                  v_ev.date_end,
+        'multi_session',             COALESCE(v_ev.multi_session, false),
+        'auto_lock_at',              v_ev.auto_lock_at,
+        'locked',                    COALESCE(v_ev.locked, false),
+        'sessions',                  v_sessions,
+        'roster_count',              v_roster,
+        'group_rosters',             v_group_rosters,
+        'registrations',             v_regs,
+        'net_cancel_count',          v_nc_count,
+        'session_net_cancel_counts', v_nc_by_session
+      ));
+    END LOOP;
+
+    v_roles := v_roles || jsonb_build_array(jsonb_build_object(
+      'class_name', v_role.class_name,
+      'group_name', v_role.group_name,
+      'role',       CASE WHEN v_role.group_name IS NULL THEN 'class_leader' ELSE 'group_leader' END,
+      'events',     v_events
+    ));
+  END LOOP;
+
+  RETURN jsonb_build_object('roles', v_roles, 'missing_roles', v_missing);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION kiosk_get_leader_overview(text) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION kiosk_get_leader_overview(text) TO anon, authenticated;
+
+-- ------------------------------------------------------------
+-- [101/101] add_ctis_export.sql（2026-12-08 追加，CTIS 批次匯入 Excel 匯出：event_ctis_settings、ctis_column_memory、ctis_cell_overrides、students.ctis_student_id／origin_host_student_id、event_templates.ctis_columns）
+-- ------------------------------------------------------------
+-- ============================================================
+-- add_ctis_export.sql（2026-12-08，CTIS 批次匯入 Excel 匯出 第 1 批：資料庫結構）
+-- 職責：
+--   1. 新表 event_ctis_settings（每場活動一筆 CTIS 匯出設定：模板欄位、對應、時間設定）。
+--   2. 新表 ctis_column_memory（全系統共用的欄位對應記憶，以去日期後的欄名為鍵）。
+--   3. 新表 ctis_cell_overrides（預覽時手改的格子；親友的 CTIS 學編也存這裡）。
+--      跟著報名 ON DELETE CASCADE：報名取消／活動清除／刪除時一併刪掉，不留個資。
+--   4. students 加 ctis_student_id（A 開頭學員的 CTIS 學編，只限有值者唯一）、
+--      origin_host_student_id（從親友建立的學員：當初代報者的學員編號，自動認人用）。
+--   5. event_templates 加 ctis_columns（另存範本時一併存欄位對應）。
+-- 權限：三張新表比照 class_leaders——開 RLS、REVOKE ALL FROM anon、authenticated 全權。
+--   students 兩個新欄位「不」加進 anon 的欄位白名單（fix_students_phone_anon_leak.sql），
+--   未登入者讀不到。
+-- 不需要新的資料庫函式（RPC）：後台登入後直接讀寫表格。
+-- 可重複執行：CREATE TABLE IF NOT EXISTS／ADD COLUMN IF NOT EXISTS／CREATE INDEX IF NOT EXISTS／
+--   DROP POLICY IF EXISTS。不改舊資料。
+-- ⚠️ 先跑本檔再部署前端（CTIS 匯出分頁會讀寫這三張表）。
+-- ============================================================
+
+-- ── 1. event_ctis_settings ───────────────────────────────────
+CREATE TABLE IF NOT EXISTS event_ctis_settings (
+  event_id         UUID        PRIMARY KEY REFERENCES events(event_id) ON DELETE CASCADE,
+  template_name    TEXT,
+  columns          JSONB       NOT NULL DEFAULT '[]'::jsonb,
+  time_settings    JSONB       NOT NULL DEFAULT '{}'::jsonb,
+  include_rejected BOOLEAN     NOT NULL DEFAULT false,
+  updated_at       TIMESTAMPTZ DEFAULT now()
+);
+COMMENT ON TABLE  event_ctis_settings                  IS 'CTIS 匯出設定（每場活動一筆）';
+COMMENT ON COLUMN event_ctis_settings.template_name    IS '上傳的模板檔名（只存檔名，不存檔案）';
+COMMENT ON COLUMN event_ctis_settings.columns          IS '模板欄位清單（依原順序）：[{ header, note, rule, mapping }]';
+COMMENT ON COLUMN event_ctis_settings.time_settings    IS '活動時間設定：{ meals, shuttle, default }';
+COMMENT ON COLUMN event_ctis_settings.include_rejected IS '山上審核活動是否匯出「未核准」者';
+
+ALTER TABLE event_ctis_settings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON event_ctis_settings FROM anon;
+GRANT ALL ON event_ctis_settings TO authenticated;
+
+DROP POLICY IF EXISTS "authenticated full access on event_ctis_settings" ON event_ctis_settings;
+CREATE POLICY "authenticated full access on event_ctis_settings"
+  ON event_ctis_settings FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+-- ── 2. ctis_column_memory ────────────────────────────────────
+CREATE TABLE IF NOT EXISTS ctis_column_memory (
+  norm_header TEXT        PRIMARY KEY,
+  mapping     JSONB       NOT NULL,
+  updated_at  TIMESTAMPTZ DEFAULT now()
+);
+COMMENT ON TABLE  ctis_column_memory             IS 'CTIS 欄位對應記憶（全系統共用）';
+COMMENT ON COLUMN ctis_column_memory.norm_header IS '去掉日期前綴後的欄名，例：掃塔法會、早齋';
+COMMENT ON COLUMN ctis_column_memory.mapping     IS '最近一次使用的對應';
+
+ALTER TABLE ctis_column_memory ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON ctis_column_memory FROM anon;
+GRANT ALL ON ctis_column_memory TO authenticated;
+
+DROP POLICY IF EXISTS "authenticated full access on ctis_column_memory" ON ctis_column_memory;
+CREATE POLICY "authenticated full access on ctis_column_memory"
+  ON ctis_column_memory FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+-- ── 3. ctis_cell_overrides ───────────────────────────────────
+CREATE TABLE IF NOT EXISTS ctis_cell_overrides (
+  registration_id UUID        NOT NULL REFERENCES registrations(registration_id) ON DELETE CASCADE,
+  norm_header     TEXT        NOT NULL,
+  value           TEXT        NOT NULL,
+  updated_at      TIMESTAMPTZ DEFAULT now(),
+  PRIMARY KEY (registration_id, norm_header)
+);
+COMMENT ON TABLE  ctis_cell_overrides       IS 'CTIS 預覽手改的格子（跟著報名一起刪除）；親友的 CTIS 學編也存這裡（norm_header＝學員編號）';
+COMMENT ON COLUMN ctis_cell_overrides.value IS '手改的值（空字串＝刻意清空）';
+
+ALTER TABLE ctis_cell_overrides ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON ctis_cell_overrides FROM anon;
+GRANT ALL ON ctis_cell_overrides TO authenticated;
+
+DROP POLICY IF EXISTS "authenticated full access on ctis_cell_overrides" ON ctis_cell_overrides;
+CREATE POLICY "authenticated full access on ctis_cell_overrides"
+  ON ctis_cell_overrides FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+-- ── 4. students 新欄位 ───────────────────────────────────────
+ALTER TABLE students ADD COLUMN IF NOT EXISTS ctis_student_id        TEXT;
+ALTER TABLE students ADD COLUMN IF NOT EXISTS origin_host_student_id TEXT;
+
+COMMENT ON COLUMN students.ctis_student_id        IS 'A 開頭學員的 CTIS 學編（只限有值者唯一）；anon 讀不到';
+COMMENT ON COLUMN students.origin_host_student_id IS '從親友建立的學員：當初代報者的學員編號（CTIS 匯出自動認人用；刻意不加外鍵）；anon 讀不到';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_students_ctis_student_id
+  ON students (ctis_student_id) WHERE ctis_student_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_students_origin_host
+  ON students (origin_host_student_id) WHERE origin_host_student_id IS NOT NULL;
+
+-- anon 對 students 是「欄位白名單」（fix_students_phone_anon_leak.sql：
+-- GRANT SELECT (student_id, qr_code, name, active, created_at) ON students TO anon），
+-- 新欄位不在白名單內，anon 自動讀不到，這裡不另外 GRANT。
+
+-- ── 5. event_templates 新欄位 ────────────────────────────────
+ALTER TABLE event_templates ADD COLUMN IF NOT EXISTS ctis_columns JSONB;
+COMMENT ON COLUMN event_templates.ctis_columns IS 'CTIS 匯出欄位對應（另存範本時一併存，套用範本時帶入；NULL＝沒有）';

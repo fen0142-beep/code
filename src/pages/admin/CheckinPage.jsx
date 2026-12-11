@@ -12,6 +12,8 @@ import {
 import CameraScanner from '../../components/CameraScanner'
 import { printDonorTicket } from '../../lib/printAgent'
 import { isBlockedByApproval } from '../../lib/approvalApi'
+import { normalizeScanInput } from '../../lib/studentIdHelpers'
+import { getDonorPageMode } from '../../lib/donors/donorPageMode'
 
 const IDLE_SECONDS = 5 // 成功/失敗畫面停留秒數
 
@@ -123,6 +125,8 @@ export default function CheckinPage() {
   const countdownRef = useRef(null)
 
   const isMulti = !!event?.multi_session
+  // 只有精舍法會才查功德主（紫色卡片＋出單）；回山等其他活動一律不查
+  const donorCheckinOn = getDonorPageMode(event) === 'temple'
   const currentSession = useMemo(
     () => sessions.find(s => s.session_id === currentSessionId) || null,
     [sessions, currentSessionId]
@@ -189,9 +193,10 @@ export default function CheckinPage() {
   useEffect(() => { loadAllRegs() }, [loadAllRegs])
 
   const loadAllDonors = useCallback(async () => {
+    if (!donorCheckinOn) { setAllDonors([]); return }
     const { donors } = await listEventDonors(id)
     setAllDonors(donors || [])
-  }, [id])
+  }, [id, donorCheckinOn])
   useEffect(() => { loadAllDonors() }, [loadAllDonors])
   // 每次打開手動搜尋都重抓，確保看到最新名單
   useEffect(() => { if (manualOpen) { loadAllRegs(); loadAllDonors() } }, [manualOpen]) // eslint-disable-line
@@ -250,7 +255,7 @@ export default function CheckinPage() {
     const regStudentIds = new Set(allRegs.map(r => r.student_id).filter(Boolean))
     const donorStudentIds = new Set(unregisteredDonors.map(d => d.student_id).filter(Boolean))
     return allStudents
-      .filter(st => st.active !== false && !regStudentIds.has(st.student_id) && !donorStudentIds.has(st.student_id))
+      .filter(st => !regStudentIds.has(st.student_id) && !donorStudentIds.has(st.student_id))
       .filter(st => {
         const cls = (st.student_classes ?? []).map(c => `${c.class_name}${c.group_name ?? ''}`).join(' ')
         return `${st.name} ${st.student_id} ${cls}`.toLowerCase().includes(q)
@@ -340,14 +345,25 @@ export default function CheckinPage() {
     }, 1000)
   }
 
+  // 查功德主：非精舍法會（donorCheckinOn=false）直接當作沒有，printDonorTicket 收到 null 會自己跳過
+  async function lookupDonor(studentId, guestName, isGuest) {
+    if (!donorCheckinOn) return { donor: null, candidates: [] }
+    return isGuest
+      ? getDonorForGuestRegistration(id, guestName)
+      : getDonorForRegistration(id, studentId, null)
+  }
+
   // 現場補報名（自由刷卡／紅卡按鈕）完成後：查功德主、有就出單
   async function donorTicketAfterWalkin(studentId, name) {
-    const { donor: d, candidates } = await getDonorForRegistration(id, studentId, null)
+    const { donor: d, candidates } = await lookupDonor(studentId, null, false)
     applyDonorLookup(d, candidates, name)
     printDonorTicket({ name, donor: d, donorFields, eventName: event?.name, copies: printCopies })
   }
 
-  async function handleScan(scanned) {
+  async function handleScan(rawScanned) {
+    // 小寫、空白、全形都先正規化（學員編號可能是字母開頭，例 A115001）；報名 QR 的 UUID 原樣保留
+    const scanned = normalizeScanInput(rawScanned)
+    if (!scanned) return
     // 活動資料尚未載入完（例如頁面剛重新載入）時 isMulti 會誤判為 false，
     // 導致多場次活動的報到被寫進舊的整體欄位。載入完成前一律不處理刷卡。（2026-10-13）
     if (!event) {
@@ -421,9 +437,8 @@ export default function CheckinPage() {
       const ticketName = res.isGuest
         ? ((res.registration.answers?.guest_name || '').trim() || '訪客')
         : res.name
-      const { donor: donorRec, candidates: donorCandidates } = res.isGuest
-        ? await getDonorForGuestRegistration(id, res.registration.answers?.guest_name)
-        : await getDonorForRegistration(id, res.registration.student_id, null)
+      const { donor: donorRec, candidates: donorCandidates } =
+        await lookupDonor(res.registration.student_id, res.registration.answers?.guest_name, res.isGuest)
       applyDonorLookup(donorRec, donorCandidates, ticketName)
 
       if (res.state === 'already') {
@@ -540,9 +555,8 @@ export default function CheckinPage() {
     const ticketName = isGuest
       ? ((registration.answers?.guest_name || '').trim() || '訪客')
       : name
-    const { donor: donorRec, candidates: donorCandidates } = isGuest
-      ? await getDonorForGuestRegistration(id, registration.answers?.guest_name)
-      : await getDonorForRegistration(id, registration.student_id, null)
+    const { donor: donorRec, candidates: donorCandidates } =
+      await lookupDonor(registration.student_id, registration.answers?.guest_name, isGuest)
     applyDonorLookup(donorRec, donorCandidates, ticketName)
 
     if (registration.checked_in_at) {
@@ -699,6 +713,9 @@ export default function CheckinPage() {
                       className="w-full text-left px-4 py-3 hover:bg-rose-100 active:bg-rose-200 transition-colors border-t border-rose-100"
                     >
                       <span className="font-semibold text-gray-800">{st.name}</span>
+                      {st.active === false && (
+                        <span className="ml-2 text-xs bg-gray-100 text-gray-500 border border-gray-300 rounded px-1.5 py-0.5">未在籍</span>
+                      )}
                       <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap gap-2">
                         <span>編號：{st.student_id}</span>
                         {(st.student_classes ?? []).length > 0 && (
@@ -801,18 +818,23 @@ export default function CheckinPage() {
             原本這裡是可輸入的數字框，游標停在框內時，掃描機刷卡送出的學員編號會一起被打進框裡，
             份數被夾到上限 10，之後每張都印 10 份（10/3 預演實際發生）。
             份數改到後台「功德主管理」的預設出單份數設定，報到頁打開時讀取。 */}
-        <span className="text-xs text-gray-500">
-          出單份數：<strong className="text-gray-700">{printCopies}</strong> 份
-        </span>
-        <label className="flex items-center gap-1 text-xs text-gray-500">
-          <input
-            type="checkbox"
-            checked={showDonorDetail}
-            onChange={e => setShowDonorDetail(e.target.checked)}
-            className="rounded border-gray-300 focus:ring-amber-300"
-          />
-          功德主明細
-        </label>
+        {/* 只有精舍法會才出單、才有功德主卡片；回山等其他活動不顯示這兩項（2026-12-08） */}
+        {donorCheckinOn && (
+          <>
+          <span className="text-xs text-gray-500">
+            出單份數：<strong className="text-gray-700">{printCopies}</strong> 份
+          </span>
+          <label className="flex items-center gap-1 text-xs text-gray-500">
+            <input
+              type="checkbox"
+              checked={showDonorDetail}
+              onChange={e => setShowDonorDetail(e.target.checked)}
+              className="rounded border-gray-300 focus:ring-amber-300"
+            />
+            功德主明細
+          </label>
+          </>
+        )}
         <span className="ml-auto text-sm text-gray-500 flex items-center gap-2 flex-wrap justify-end">
           <span className="flex items-center gap-1">
             {isMulti && currentSessionId ? '本場次 ' : ''}已報到

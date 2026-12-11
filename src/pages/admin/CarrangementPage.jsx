@@ -23,7 +23,7 @@ export default function CarrangementPage() {
 
   useEffect(() => {
     getAllEvents({ excludeCanary: true }).then(({ events }) => {
-      setEvents((events || []).filter(ev => ev.event_type === 'mountain' && ev.status === 'active'))
+      setEvents((events || []).filter(ev => ev.event_type === 'mountain' && ev.status === 'active' && !ev.archived_at))
       setLoading(false)
     })
   }, [])

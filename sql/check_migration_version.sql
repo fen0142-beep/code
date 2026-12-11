@@ -187,7 +187,50 @@ WITH checks(seq, migration_file, note, ok) AS (
    'events.auto_lock_at 欄位存在、函式 auto_lock_events 存在、pg_cron 有 auto_lock_events 工作（自動停止異動，2026-11-15；❌ 時先跑 rpc_events.sql 再跑 add_event_auto_lock.sql）',
    EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='events' AND column_name='auto_lock_at')
    AND to_regproc('auto_lock_events') IS NOT NULL
-   AND EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'auto_lock_events'))
+   AND EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'auto_lock_events')),
+
+  (94, 'add_car_change_ack.sql',
+   'registration_changes.car_acked_at 欄位存在（排車後報名異動提醒，2026-12-07）',
+   EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='registration_changes' AND column_name='car_acked_at')),
+
+  (95, 'rpc_events.sql → add_event_archive_and_retention.sql',
+   'events.archived_at／archived_prev_status／purged_at 欄位、event_stats_snapshots／event_purge_log 表、函式 snapshot_event_stats／purge_expired_event_data、pg_cron 有 purge_expired_event_data 工作（活動封存＋報名個資保存期限，2026-12-07；❌ 時先跑 rpc_events.sql 再跑 add_event_archive_and_retention.sql）',
+   (SELECT count(*) = 3 FROM information_schema.columns
+     WHERE table_name='events' AND column_name IN ('archived_at','archived_prev_status','purged_at'))
+   AND to_regclass('public.event_stats_snapshots') IS NOT NULL
+   AND to_regclass('public.event_purge_log') IS NOT NULL
+   AND to_regproc('snapshot_event_stats') IS NOT NULL
+   AND to_regproc('purge_expired_event_data') IS NOT NULL
+   AND EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'purge_expired_event_data')),
+
+  (96, 'add_dashboard_and_class_leaders.sql → rpc_dashboard.sql',
+   'events.target_count／volunteer_ratio／compare_event_id、registration_changes.student_id／host_student_id 欄位、class_leaders／dashboard_share_links 表、rpc_dashboard.sql 全部 13 支函式（綜合看板 第 1 批，2026-12-07；❌ 時先跑 add_dashboard_and_class_leaders.sql 再跑 rpc_dashboard.sql）',
+   (SELECT count(*) = 3 FROM information_schema.columns
+     WHERE table_name='events' AND column_name IN ('target_count','volunteer_ratio','compare_event_id'))
+   AND (SELECT count(*) = 2 FROM information_schema.columns
+     WHERE table_name='registration_changes' AND column_name IN ('student_id','host_student_id'))
+   AND to_regclass('public.class_leaders') IS NOT NULL
+   AND to_regclass('public.dashboard_share_links') IS NOT NULL
+   AND to_regprocedure('mask_name(text)') IS NOT NULL
+   AND to_regprocedure('dashboard_session_ids(jsonb)') IS NOT NULL
+   AND to_regprocedure('dashboard_is_in_progress(uuid)') IS NOT NULL
+   AND to_regprocedure('dashboard_event_rows(uuid)') IS NOT NULL
+   AND to_regprocedure('dashboard_net_cancels(uuid)') IS NOT NULL
+   AND to_regprocedure('dashboard_roster()') IS NOT NULL
+   AND to_regprocedure('dashboard_compare(uuid)') IS NOT NULL
+   AND to_regprocedure('dashboard_event_data(uuid)') IS NOT NULL
+   AND to_regprocedure('admin_get_dashboard(uuid)') IS NOT NULL
+   AND to_regprocedure('admin_regenerate_dashboard_share_link()') IS NOT NULL
+   AND to_regprocedure('public_dashboard_list(text)') IS NOT NULL
+   AND to_regprocedure('public_dashboard_event(text,uuid)') IS NOT NULL
+   AND to_regprocedure('kiosk_get_leader_overview(text)') IS NOT NULL),
+
+  (97, 'add_ctis_export.sql',
+   'event_ctis_settings／ctis_column_memory／ctis_cell_overrides 表、students.ctis_student_id 欄位存在（CTIS 批次匯入 Excel 匯出 第 1 批，2026-12-08）',
+   to_regclass('public.event_ctis_settings') IS NOT NULL
+   AND to_regclass('public.ctis_column_memory') IS NOT NULL
+   AND to_regclass('public.ctis_cell_overrides') IS NOT NULL
+   AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='students' AND column_name='ctis_student_id'))
 )
 SELECT
   seq AS "順序",

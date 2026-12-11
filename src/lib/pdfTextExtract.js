@@ -1,9 +1,20 @@
 // 共用的 pdf.js 文字抽取 helper（瀏覽器端解析文字層 PDF，非掃描檔不需 OCR）
 // 給 DormitoryImportPanel / VolunteerGroupImportPanel 共用
-import * as pdfjsLib from 'pdfjs-dist'
-import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url'
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
+// 2026-12-05：pdfjs 改成按下上傳、真的要讀 PDF 時才載入（dynamic import），
+// 不再跟著主程式一起下載，其他頁面開起來會比較快。做法同 lib/approvalPdf.js。
+let pdfjsPromise = null
+function loadPdfjs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = Promise.all([
+      import('pdfjs-dist'),
+      import('pdfjs-dist/build/pdf.worker.mjs?url'),
+    ]).then(([pdfjs, worker]) => {
+      pdfjs.GlobalWorkerOptions.workerSrc = worker.default
+      return pdfjs
+    }).catch(err => { pdfjsPromise = null; throw err })
+  }
+  return pdfjsPromise
+}
 
 const Y_TOLERANCE = 3 // 同一列文字 y 座標容許誤差（pt）
 
@@ -34,6 +45,7 @@ function groupItemsIntoLines(items) {
  */
 export async function extractPdfLines(file, { pages } = {}) {
   const buf = await file.arrayBuffer()
+  const pdfjsLib = await loadPdfjs()
   const pdf = await pdfjsLib.getDocument({ data: buf }).promise
   const pageNums = pages ?? Array.from({ length: pdf.numPages }, (_, i) => i + 1)
   const result = []

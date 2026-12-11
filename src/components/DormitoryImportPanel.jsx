@@ -141,7 +141,7 @@ export default function DormitoryImportPanel({ eventId, registrations, onImporte
         <div>
           <h3 className="font-bold text-gray-800">🏨 安單寮號匯入</h3>
           <p className="text-xs text-gray-500 mt-0.5">
-            {source === 'pdf' ? '上傳「安單總表」PDF，比對後寫入 registrations.dormitory_room' : '上傳「精舍排寮」Excel，比對後寫入 registrations.dormitory_room'}
+            {source === 'pdf' ? '上傳山上寄回的安單總表 PDF，系統會依姓名把寮號填進每個人的報名資料。' : '上傳精舍自己排的寮房 Excel，系統會依姓名把寮號填進每個人的報名資料。'}
           </p>
         </div>
         <label className="shrink-0 inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg cursor-pointer transition-colors">

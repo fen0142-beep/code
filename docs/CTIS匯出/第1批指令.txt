@@ -1,0 +1,28 @@
+===== 第 1 批指令 =====
+這次在網頁版 Claude Code 進行，程式庫是 GitHub nirvana0720/code。
+請先做準備：
+0-1. 開一個新分支 ctis-batch1，全部工作都在這個分支，不要動 main、不要合併到 main（main 一更新 Vercel 就會上線）。
+0-2. 把本訊息最下方「===== 技術規格 =====」以下的全文，原封不動存成 docs/CTIS匯出/CTIS匯出_技術規格.md，並把本訊息「===== 第 1 批指令 =====」這段存成 docs/CTIS匯出/第1批指令.txt。
+然後依技術規格（已核准）實作「第 8 節第 1 批：資料庫＋邏輯」。這一批不做任何畫面，也不改 EventDetailPage.jsx。
+
+一、資料庫（照規格第 1 節）
+1. 新增 sql/add_ctis_export.sql：event_ctis_settings、ctis_column_memory、ctis_cell_overrides 三張表；students 加 ctis_student_id（只限有值者唯一，用 partial unique index）、origin_host_student_id；event_templates 加 ctis_columns JSONB。全部可重複執行（IF NOT EXISTS）。
+   權限比照 sql/add_dashboard_and_class_leaders.sql 的 class_leaders：開 RLS、REVOKE ALL FROM anon、authenticated 全權。students 新欄位不要加進 anon 欄位白名單。
+2. 同一次更新三份同步文件：sql/MIGRATION_ORDER.md 新增第 97 項、sql/full_setup_all_in_one.sql 接在最後一段之後加下一個 [N/N] 段落（同時把前面各段的總數 N 一起更新）、sql/check_migration_version.sql 新增第 97 項（檢查三張表與 students.ctis_student_id 存在）。
+3. 新增 sql/test_ctis_export.sql 與 sql/test_ctis_export_cleanup.sql（給測試專案 puyi-signup-test 用）：驗證規格第 5 節「資料庫測試」4 項，每項輸出 ✅／❌，寫法比照 sql/test_dashboard.sql。
+
+二、設定與邏輯（照規格第 2、3 節）
+4. 新增 src/config/ctisRules.js：內建欄名規則表（規格 3.2）、各餐預設時間、複姓清單、交通選項關鍵字、身分別預設對照（義工→義工、法師→法師、其他→信眾）。
+5. 新增 src/lib/ctis/ 10 個檔案（規格第 3 節表格，一檔一職責、每檔 ≤ 400 行）：ctisHeader、ctisTemplate、ctisNoteRule、ctisSuggest、ctisTransport、ctisTimes、ctisBuildRows、ctisValidate、ctisExport、ctisFieldsFromTemplate。
+   - 交通判斷沿用 src/lib/carrangeHelpers.js 的 isLargeCar／isSmallCar／isOtherTransport，不要另寫一套；排車結果優先於答案。
+   - 匯出 xlsx 用既有的 @e965/xlsx，每一格都要是文字（t:'s'），不要讓「09:30」「1」「105018706」變成時間或數字。
+   - 規格 3.1 的 mapping 格式照寫，之後畫面會直接用。
+6. 新增 src/lib/api/ctis.js（規格第 2 節函式表），並在 src/lib/supabase.js 統一出口加上匯出。新增學員一律先查學編是否存在、再 insert，不要用 importStudents（它是 upsert 會覆蓋）。
+7. 新增 test/unit_ctis.mjs，涵蓋規格第 5 節「單元測試」全部項目，並加進 test/run_unit.mjs。用規格裡的 116 年臘八模板欄名當測試資料（36 欄：No、學員編號、姓名、法名、身分別1、建議錄取順序、範本名稱、報名表備註、異動備註、欲發心組別、護持起日、護持起時、護持迄日、護持迄時、出發日、出發時、抵寺日、抵寺時、離寺日、離寺時、掛單日、退單日、掛單需求、欲同寮者、搭車、搭車資訊、需要停車證、車牌號碼、結業領證代表項目、功德證領證項目、01/15(五)掃塔法會、01/15(五)繞塔、01/15(五)結業頒證、01/15(五)早齋、01/15(五)午齋、01/15(五)藥石）。
+
+三、收尾
+8. 跑 node test/run_unit.mjs，全部通過（含原本的測試）才算完成。
+9. 在 CHANGELOG.md 加一筆（標「⚠️ 需另外處理：分院需執行 add_ctis_export.sql」）。
+10. 用中文 commit 訊息提交到 ctis-batch1 分支並 push 這個分支（只 push 分支，不要合併、不要開 PR 自動合併）。你連不到 Supabase，SQL 不要嘗試執行；我會自己在測試專案與正式環境跑過、健檢第 97 項 ✅ 之後，才把分支合併到 main。
+
+完成後只列出新增／修改的檔案與每個函式一行摘要、單元測試結果，不需解釋原因。

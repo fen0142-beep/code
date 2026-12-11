@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import AdminLayout from '../../components/AdminLayout'
 import FieldRow from '../../components/FieldRow'
+import { useFieldListEditor } from '../../components/fields/useFieldListEditor'
 import { getTemplates, createTemplate, updateTemplate, deleteTemplate } from '../../lib/supabase'
 
 const NEW_FIELD = () => ({
@@ -21,32 +22,8 @@ function TemplateEditor({ template, onSaved, onCancelled, isNew }) {
   )
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
-  const [dragIndex, setDragIndex] = useState(null)
-  const [dragOverIndex, setDragOverIndex] = useState(null)
-
-  function addField() {
-    setFields(prev => [...prev, { ...NEW_FIELD(), _id: Date.now() }])
-  }
-
-  function updateField(i, updated) {
-    setFields(prev => prev.map((f, j) => j === i ? updated : f))
-  }
-
-  function removeField(i) {
-    setFields(prev => prev.filter((_, j) => j !== i))
-  }
-
-  function handleDragStart(i) { setDragIndex(i) }
-  function handleDragOver(i) { setDragOverIndex(i) }
-  function handleDrop(targetIndex) {
-    if (dragIndex === null || dragIndex === targetIndex) return
-    const next = [...fields]
-    const [moved] = next.splice(dragIndex, 1)
-    next.splice(targetIndex, 0, moved)
-    setFields(next)
-    setDragIndex(null)
-    setDragOverIndex(null)
-  }
+  // 一次展開一題、新增自動展開、拖曳排序（三處共用，見 useFieldListEditor）
+  const list = useFieldListEditor(fields, setFields, () => ({ ...NEW_FIELD(), _id: Date.now() }))
 
   async function handleSave() {
     if (!name.trim()) { setMsg('請填寫模板名稱'); return }
@@ -91,14 +68,8 @@ function TemplateEditor({ template, onSaved, onCancelled, isNew }) {
           <FieldRow
             key={field._id ?? i}
             field={field}
-            index={i}
             allFields={fields}
-            onChange={updated => updateField(i, updated)}
-            onRemove={() => removeField(i)}
-            onDragStart={handleDragStart}
-            onDragOver={handleDragOver}
-            onDrop={handleDrop}
-            isDragOver={dragOverIndex === i}
+            {...list.rowProps(i)}
           />
         ))}
       </div>
@@ -106,7 +77,7 @@ function TemplateEditor({ template, onSaved, onCancelled, isNew }) {
       {/* 操作按鈕列 */}
       <div className="flex flex-wrap items-center gap-3">
         <button
-          onClick={addField}
+          onClick={list.addField}
           className="border border-dashed border-amber-400 text-amber-700 hover:bg-amber-100 text-sm px-4 py-2 rounded-lg transition-colors"
         >
           ＋ 新增欄位

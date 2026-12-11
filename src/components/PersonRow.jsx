@@ -1,6 +1,7 @@
 import { getName, getClasses } from '../lib/carrangeHelpers'
 import { preceptBadgeProps } from '../lib/registrationHelpers'
 import MoveToButton from './carrange/MoveToButton'
+import CarChangeTag from './carrange/CarChangeTag'
 
 export default function PersonRow({ reg, carIdx, cars, smallGroups, onMove, onToggleLeader, guestInfo, seq, dates, onMoveToBucket, bucketInfo }) {
   const name     = getName(reg)
@@ -27,6 +28,7 @@ export default function PersonRow({ reg, carIdx, cars, smallGroups, onMove, onTo
           {isGuest && (
             <span className="text-xs text-blue-500 bg-blue-100 rounded px-1 shrink-0">訪客</span>
           )}
+          <CarChangeTag regId={reg.registration_id} />
           {/* 訪客備註配對狀態 */}
           {isGuest && guestInfo?.matchedName && (
             <span className="text-xs text-green-600 bg-green-50 border border-green-200 rounded px-1.5 shrink-0">

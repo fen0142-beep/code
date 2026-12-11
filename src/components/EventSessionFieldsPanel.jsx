@@ -56,7 +56,7 @@ export default function EventSessionFieldsPanel({ eventId }) {
   if (loading) {
     return (
       <div className="mt-4 bg-emerald-50 rounded-xl border border-emerald-200 p-5">
-        <p className="text-sm text-gray-400">載入場次共用子欄位中…</p>
+        <p className="text-sm text-gray-400">載入場次子欄位中…</p>
       </div>
     )
   }
@@ -82,8 +82,8 @@ export default function EventSessionFieldsPanel({ eventId }) {
       value={fields}
       onChange={next => setFields(next)}
       onCommit={next => { setFields(next); doSave(next) }}
-      description="學員勾選任一場次時，下方會出現的子問題（例：午齋、停車…）。可指定只在特定時段顯示。新增、修改、刪除皆自動儲存。"
-      emptyHint="尚無子欄位，點下方「＋ 新增子欄位」開始設定（不設定的話前台會以「午齋／停車」預設運作）"
+      description="學員勾選任一場次時，下方會出現的問題（例：午齋、停車）。可以指定只在某些時段或某些場次出現。新增、修改、刪除都會自動儲存。"
+      emptyHint="還沒有場次子欄位，點下方「＋ 新增欄位」開始設定（不設定的話前台會以「午齋／停車」預設運作）"
       statusSlot={statusSlot}
       sessions={sessions}
     />

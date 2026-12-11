@@ -39,6 +39,9 @@ import CarSearchStats from '../../components/carrange/CarSearchStats'
 import LargeCarList from '../../components/carrange/LargeCarList'
 import SmallCarList from '../../components/carrange/SmallCarList'
 import OtherDateCarList from '../../components/carrange/OtherDateCarList'
+import CarChangeBanner from '../../components/carrange/CarChangeBanner'
+import { CarChangeAlertsContext } from '../../components/carrange/CarChangeTag'
+import useCarChangeAlerts from '../../components/carrange/useCarChangeAlerts'
 
 
 export default function CarrangementDetailPage() {
@@ -75,6 +78,11 @@ export default function CarrangementDetailPage() {
 
   // dirKey：目前畫面顯示中的「日期＋方向＋時段」state key（單日活動＝原本的 'up'/'down'）
   const dirKey = keyFor(selectedDate, direction, selectedTimeSlot)
+  const isOtherDateView = selectedDate === OTHER_DATE_KEY
+  const alertView = useMemo(
+    () => ({ direction, dateKey: isOtherDateView ? null : selectedDate, timeSlot: isOtherDateView ? null : selectedTimeSlot, isOtherDate: isOtherDateView }),
+    [direction, selectedDate, selectedTimeSlot, isOtherDateView]
+  )
 
   // 以下所有 XxxByDir 狀態改用 dirKey 索引（單日活動時 dirKey 就是 'up'/'down'，行為不變）
   const [carsByDir, setCarsByDir]               = useState({})
@@ -93,6 +101,8 @@ export default function CarrangementDetailPage() {
   const [otherDateCarsByDir, setOtherDateCarsByDir] = useState({ up: [], down: [] })
   // ── 跨分頁手動 override：{ [registration_id]: { up: overrideRow, down: overrideRow } } ──
   const [overridesMap, setOverridesMap] = useState({})
+  // ── 排車後異動提醒：資料庫裡實際存檔的車（含 created_at），只供提醒計算用，不參與排車編輯 ──
+  const [rawCars, setRawCars] = useState(null)
 
   const [headLeaderRegId, setHeadLeaderRegId]   = useState('')
   const [headLeaderToken, setHeadLeaderToken]   = useState('')
@@ -259,6 +269,8 @@ export default function CarrangementDetailPage() {
     [otherDatePendingOrphans, pendingOtherDateRestRegs]
   )
 
+  const carChangeAlerts = useCarChangeAlerts({ eventId, rawCars, regs, event, view: alertView })
+
   // ── 載入 ──
   useEffect(() => { load() }, [eventId])
 
@@ -352,6 +364,7 @@ export default function CarrangementDetailPage() {
       })
     }
     setOtherDateCarsByDir(nextOtherDateByDir)
+    setRawCars({ cars: allCars ?? [], otherDateCars: otherCars ?? [] })
 
     if (headLeader) {
       setHeadLeaderRegId(headLeader.registration_id ?? '')
@@ -815,6 +828,7 @@ export default function CarrangementDetailPage() {
 
   return (
     <AdminLayout>
+      <CarChangeAlertsContext.Provider value={carChangeAlerts}>
       <div className="space-y-6 pb-24">
 
         {/* 頁首 */}
@@ -867,6 +881,9 @@ export default function CarrangementDetailPage() {
           selectedTimeSlot={selectedTimeSlot} setSelectedTimeSlot={setSelectedTimeSlot}
           event={event}
         />
+
+        {/* ── 排車後報名異動提醒（只提醒，不自動移車） ── */}
+        <CarChangeBanner alerts={carChangeAlerts.alerts} onAck={carChangeAlerts.ack} />
 
         {/* ── 「其他日期」分頁：安置不在正常班表的少數人，完全獨立於下方大車/小車排車 UI ── */}
         {selectedDate === OTHER_DATE_KEY ? (
@@ -1113,6 +1130,7 @@ export default function CarrangementDetailPage() {
         )}
 
       </div>
+      </CarChangeAlertsContext.Provider>
 
       {notifyOpen && (
         <CarNotificationModal

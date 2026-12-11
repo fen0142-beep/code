@@ -25,6 +25,7 @@ import DirectionBadge from '../components/DirectionBadge'
 import MemberCheckinRow from '../components/checkin/MemberCheckinRow'
 import DormitoryTab from '../components/checkin/DormitoryTab'
 import ChoreTab from '../components/checkin/ChoreTab'
+import { normalizeScanInput } from '../lib/studentIdHelpers'
 
 // 福慧出坡：頁面上方顯示今天上午/下午的出坡時間、報到時間；沒有資料的時段不顯示
 function formatSessionTimes(events) {
@@ -286,7 +287,9 @@ export default function CarCheckinPage() {
   }, [mode, car, allCars, showCamera])
 
   // ── 掃描處理 ──
-  async function handleScanCode(code) {
+  async function handleScanCode(rawCode) {
+    const code = normalizeScanInput(rawCode)
+    if (!code) return
     let found = null
     let foundCar = null
 

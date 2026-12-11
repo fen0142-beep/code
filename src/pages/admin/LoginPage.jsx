@@ -29,7 +29,8 @@ export default function LoginPage() {
       return
     }
 
-    navigate('/admin/events')
+    // 交給 /admin 依角色決定首頁（師父→推動看板、義工→活動管理）
+    navigate('/admin')
   }
 
   function reset() {

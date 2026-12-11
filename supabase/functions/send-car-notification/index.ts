@@ -4,8 +4,10 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+// 同上：優先讀新式 publishable（EDGE_PUBLISHABLE_KEY），沒有就退回舊 anon
+const SUPABASE_ANON_KEY = (Deno.env.get('EDGE_PUBLISHABLE_KEY') ?? Deno.env.get('SUPABASE_ANON_KEY'))!
+// 金鑰遷移：優先讀新式 secret（後台 Secrets 自訂 EDGE_SECRET_KEY），沒有就退回舊 service_role；刪掉 EDGE_SECRET_KEY 即可退回原狀
+const SUPABASE_SERVICE_ROLE_KEY = (Deno.env.get('EDGE_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))!
 const LINE_CHANNEL_ACCESS_TOKEN = Deno.env.get('LINE_CHANNEL_ACCESS_TOKEN')!
 
 const corsHeaders = {

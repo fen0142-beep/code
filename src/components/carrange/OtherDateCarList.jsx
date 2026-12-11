@@ -2,6 +2,7 @@ import { dirLabel, getName, getClasses, fieldKeysFor } from '../../lib/carrangeH
 import { preceptBadgeProps } from '../../lib/registrationHelpers'
 import SearchableSelect from '../SearchableSelect'
 import MoveToButton from './MoveToButton'
+import CarChangeTag from './CarChangeTag'
 
 // 「其他日期」分頁：安置不在正常班表的少數人（提前掛單回山／延後回家），
 // 不分時段；車輛 car_type 每台車可個別指定大車／小車（2026-08-25 起支援切換，
@@ -154,6 +155,7 @@ export default function OtherDateCarList({
                         </span>
                         <span className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
                           <span className="font-medium">{getName(r)}</span>
+                          <CarChangeTag regId={regId} />
                           {badges.map((b, i) => (
                             <span key={i} className={b.className} title={b.title}>{b.children}</span>
                           ))}

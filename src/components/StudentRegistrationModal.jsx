@@ -38,7 +38,7 @@ export default function StudentRegistrationModal({ open, onClose, onSuccess, eve
       loadedRef.current = true
       setStudentsLoading(true)
       getAllStudents().then(({ students }) => {
-        setAllStudents((students || []).filter(s => s.active !== false))
+        setAllStudents(students || [])
         setStudentsLoading(false)
       })
     }
@@ -83,6 +83,8 @@ export default function StudentRegistrationModal({ open, onClose, onSuccess, eve
       eventId,
       eventName: event.name,
       studentName: selectedStudent?.name ?? '',
+      studentId: studentSelectedId,
+      hostStudentId: null,
       changeType: 'created',
       oldAnswers: null,
       newAnswers: studentAnswers,
@@ -118,7 +120,9 @@ export default function StudentRegistrationModal({ open, onClose, onSuccess, eve
                     : ''
                   return {
                     value: s.student_id,
-                    label: `${s.name}（${s.student_id}）`,
+                    label: s.active === false
+                      ? `${s.name}（${s.student_id}）【未在籍】`
+                      : `${s.name}（${s.student_id}）`,
                     sublabel: classText,
                     searchText: `${s.name} ${s.student_id} ${classText}`.toLowerCase(),
                   }

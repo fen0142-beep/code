@@ -102,7 +102,7 @@ function restRequest(method, tablePathWithQuery, body, apiKey) {
     const bodyBuf = body !== undefined ? Buffer.from(JSON.stringify(body), 'utf8') : null;
     const headers = {
       'apikey': key,
-      'Authorization': 'Bearer ' + key,
+      // 2026-12-07：新式金鑰（sb_publishable_／sb_secret_）不是 JWT，不可放 Authorization 標頭，只送 apikey
       'Content-Type': 'application/json',
     };
     // POST 沒有這個 header，PostgREST 預設 Prefer: return=minimal，回傳空 body，
@@ -143,7 +143,7 @@ function rpc(name, params) {
       method: 'POST',
       headers: {
         'apikey': SUPABASE_ANON_KEY,
-        'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+        // 2026-12-07：新式金鑰（sb_publishable_／sb_secret_）不是 JWT，不可放 Authorization 標頭，只送 apikey
         'Content-Type': 'application/json',
         'Content-Length': body.length,
       },
@@ -361,7 +361,7 @@ async function assertThrows(fn, messageIncludes, label) {
   // cleanupOppositeMultiDayFields 這四支函式送出的 PostgREST 請求，藉此驗證
   // 資料庫端的規則（RLS、event_fields／car_assignments 的實際資料形狀、
   // service_date／time_slot 的 NULL 比對），不是直接呼叫這四支函式本身。
-  // 原因：這四支函式在 src/lib/supabase.js，是 Vite ESM 模組、開頭讀
+  // 原因：這四支函式在 src/lib/api/events.js 與 src/lib/api/cars.js（由 src/lib/supabase.js 統一轉出），是 Vite ESM 模組、開頭讀
   // import.meta.env 取 SUPABASE_URL/KEY，這個物件在純 Node（沒有 Vite/bundler）
   // 環境下是 undefined，直接 import 會在模組頂層就丟出 TypeError，沒辦法安全繞過
   // （需要在 import 前用 loader 竄改原始碼文字才能塞值進去，改動與風險都不小，

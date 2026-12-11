@@ -1,5 +1,5 @@
 import fs from 'fs'
-const src = fs.readFileSync('src/lib/supabase.js', 'utf8')
+const src = fs.readFileSync('src/lib/api/donors.js', 'utf8')
 const m = src.match(/export async function getDonorForGuestRegistration[\s\S]*?\n}\n/)
 if (!m) throw new Error('function not found')
 const body = m[0].replace('export async function', 'async function')
